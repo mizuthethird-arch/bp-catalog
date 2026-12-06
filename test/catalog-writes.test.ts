@@ -412,14 +412,31 @@ describe('PUT /api/v1/products/{id}/pairings', () => {
     }
   });
 
-  it.each([
-    { product_ids: ['a', 'a'] },
-    { product_ids: Array.from({ length: 11 }, (_, index) => `p${index}`) },
-    { product_ids: [''] },
-  ])('refuses the pairings %j', async (body) => {
+  it.each([{ product_ids: ['a', 'a'] }, { product_ids: [''] }])('refuses the pairings %j', async (body) => {
     const id = await idOf(h, 'Pulpo á feira');
     const res = await send(h, 'put', `/api/v1/products/${id}/pairings`, { body });
     expect(res.status).toBe(422);
+  });
+
+  it('refuses more than three pairings', async () => {
+    const id = await idOf(h, 'Pulpo á feira');
+    const paired = await Promise.all(
+      ['Tortilla de patatas', 'Pimientos de Padrón', 'Croquetas de jamón', 'Empanada de bonito'].map((name) =>
+        idOf(h, name),
+      ),
+    );
+    const res = await send(h, 'put', `/api/v1/products/${id}/pairings`, { body: { product_ids: paired } });
+    expect(res.status).toBe(422);
+  });
+
+  it('accepts up to three pairings', async () => {
+    const id = await idOf(h, 'Pulpo á feira');
+    const paired = await Promise.all(
+      ['Tortilla de patatas', 'Pimientos de Padrón', 'Croquetas de jamón'].map((name) => idOf(h, name)),
+    );
+    const res = await send(h, 'put', `/api/v1/products/${id}/pairings`, { body: { product_ids: paired } });
+    expect(res.status).toBe(200);
+    expectMatchesOpenApi(res, 'catalog', 'putProductsByIdPairings');
   });
 
   it('answers 404 for an unknown dish', async () => {

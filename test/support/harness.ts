@@ -33,6 +33,7 @@ export interface SendOptions {
   body?: unknown;
   csrf?: boolean;
   anonymous?: boolean;
+  headers?: Record<string, string>;
 }
 
 export async function startHarness(): Promise<Harness> {
@@ -88,6 +89,7 @@ export async function send(
     const access = await harness.jwks.signStaffToken({ role: 'owner', perms: options.perms ?? [WRITE_PERMISSION] });
     req.set('Cookie', `bp_staff=${access}; bp_csrf=${CSRF_TOKEN}`);
   }
+  if (options.headers) req.set(options.headers);
   if (method !== 'get' && options.csrf !== false) {
     req.set('Origin', ORIGIN).set('X-CSRF-Token', CSRF_TOKEN);
   }
