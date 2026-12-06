@@ -1,28 +1,22 @@
-import { AppError, type createAuth, type StaffIdentity } from '@barpraza/service-kit';
+import { AppError, type StaffIdentity } from '@barpraza/service-kit';
 import type { Express, Response } from 'express';
 import { z } from 'zod';
-import type { CatalogService } from '../application/catalog.service.js';
-import { requireCsrf, type CsrfOptions } from './csrf.js';
+import { requireCsrf } from './csrf.js';
+import type { RouteDeps } from './deps.js';
 
 const availability = z.strictObject({
   is_available: z.boolean(),
   reason: z.string().min(1).max(12).default('agotado'),
 });
 
-export interface ProductRouteDeps {
-  service: CatalogService;
-  auth: Pick<ReturnType<typeof createAuth>, 'requireStaff'>;
-  csrf: CsrfOptions;
-}
-
 const staffOf = (res: Response) => res.locals.staff as StaffIdentity;
 
 /** Registers the dashboard list (orders.view) and the sold-out switch (products.soldout and CSRF). */
-export function registerProductRoutes(app: Express, { service, auth, csrf }: ProductRouteDeps): void {
+export function registerProductRoutes(app: Express, { services, auth, csrf }: RouteDeps): void {
   app.get('/api/v1/admin/products', auth.requireStaff('orders.view'), async (req, res) => {
     const category = z.string().max(40).optional().safeParse(req.query['category']);
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await service.products(staffOf(res).venueId, category.success ? category.data : ''));
+    res.json(await services.catalog.products(staffOf(res).venueId, category.success ? category.data : ''));
   });
 
   app.patch(
@@ -41,7 +35,7 @@ export function registerProductRoutes(app: Express, { service, auth, csrf }: Pro
         userId: staffOf(res).userId,
         requestId: String(res.locals.requestId),
       };
-      const body = await service.setAvailability(actor, String(req.params['id']), {
+      const body = await services.catalog.setAvailability(actor, String(req.params['id']), {
         isAvailable: parsed.data.is_available,
         reason: parsed.data.reason,
       });

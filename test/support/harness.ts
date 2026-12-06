@@ -45,6 +45,7 @@ export async function startHarness(): Promise<Harness> {
     logger: createLogger('silent'),
     broker,
     services: createCatalogServices({ pool: db.pool }),
+    venueId: BAR_PRAZA_VENUE_ID,
     auth: createAuth({ jwksUrl: `${jwks.url}/jwks`, issuer: jwks.issuer }),
     csrf: { allowedOrigins: [ORIGIN], cookieName: 'bp_csrf' },
   });
@@ -54,7 +55,15 @@ export async function startHarness(): Promise<Harness> {
     db,
     jwks,
     async reset() {
-      for (const table of ['price_history', 'product_pairings', 'product_allergens', 'product_variants', 'products', 'categories', 'outbox']) {
+      for (const table of [
+        'price_history',
+        'product_pairings',
+        'product_allergens',
+        'product_variants',
+        'products',
+        'categories',
+        'outbox',
+      ]) {
         await db.pool.query(`DELETE FROM ${table}`);
       }
       await seedDemoMenu(db.pool, BAR_PRAZA_VENUE_ID);
@@ -68,7 +77,12 @@ export async function startHarness(): Promise<Harness> {
 }
 
 /** Calls the app as a signed-in staff member with the given permissions, with the CSRF pair unless told otherwise. */
-export async function send(harness: Harness, method: 'get' | 'post' | 'put' | 'patch', url: string, options: SendOptions = {}) {
+export async function send(
+  harness: Harness,
+  method: 'get' | 'post' | 'put' | 'patch',
+  url: string,
+  options: SendOptions = {},
+) {
   const req = request(harness.app)[method](url).set('content-type', 'application/json');
   if (!options.anonymous) {
     const access = await harness.jwks.signStaffToken({ role: 'owner', perms: options.perms ?? [WRITE_PERMISSION] });

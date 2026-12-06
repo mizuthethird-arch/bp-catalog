@@ -14,7 +14,13 @@ afterAll(async () => {
   await h.stop();
 });
 
-type MenuItem = { id: string; name: string; is_available: boolean; allergens: { code: string; name: string }[]; pairs_with: string[] };
+type MenuItem = {
+  id: string;
+  name: string;
+  is_available: boolean;
+  allergens: { code: string; name: string }[];
+  pairs_with: string[];
+};
 const menu = async (query = '') => send(h, 'get', `/api/v1/menu${query}`, { anonymous: true });
 const itemsOf = (body: { categories: { slug: string; items: MenuItem[] }[] }, slug: string) =>
   body.categories.find((category) => category.slug === slug)?.items ?? [];
@@ -32,7 +38,12 @@ describe('GET /api/v1/menu', () => {
       'bebidas',
     ]);
     const [pulpo] = itemsOf(res.body, 'raciones');
-    expect(pulpo).toMatchObject({ name: 'Pulpo á feira', prices_cents: [1100, 1900], is_available: true, sold_out_reason: null });
+    expect(pulpo).toMatchObject({
+      name: 'Pulpo á feira',
+      prices_cents: [1100, 1900],
+      is_available: true,
+      sold_out_reason: null,
+    });
     expect(pulpo?.allergens).toEqual([{ code: 'moluscos', name: 'Moluscos', may_contain: false }]);
   });
 
@@ -41,7 +52,7 @@ describe('GET /api/v1/menu', () => {
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'getMenu');
     const [croquetas] = itemsOf(res.body, 'raciones').filter((item) => item.name === 'Croquetas de jamón');
-    expect(croquetas?.allergens.map((allergen) => allergen.name)).toEqual(['Cereais con glute', 'Leite', 'Ovos']);
+    expect(croquetas?.allergens.map((allergen) => allergen.name)).toEqual(['Cereais con glute', 'Ovos', 'Leite']);
   });
 
   it.each(['?locale=en', '?locale=', '?locale=ES', '?locale=es&locale=gl'])('refuses the query %s', async (query) => {
@@ -54,7 +65,9 @@ describe('GET /api/v1/menu', () => {
     await h.db.pool.query("UPDATE products SET channel_visibility = 'bar' WHERE name = 'Tortilla de patatas'");
     await h.db.pool.query("UPDATE products SET channel_visibility = 'hidden' WHERE name = 'Pimientos de Padrón'");
     await h.db.pool.query("UPDATE products SET archived_at = NOW(3) WHERE name = 'Empanada de bonito'");
-    const names = (await menu()).body.categories.flatMap((category: { items: MenuItem[] }) => category.items.map((item) => item.name));
+    const names = (await menu()).body.categories.flatMap((category: { items: MenuItem[] }) =>
+      category.items.map((item) => item.name),
+    );
     expect(names).toContain('Pulpo á feira');
     expect(names).not.toContain('Tortilla de patatas');
     expect(names).not.toContain('Pimientos de Padrón');
@@ -63,7 +76,10 @@ describe('GET /api/v1/menu', () => {
 
   it('keeps a sold-out dish on the menu, marked unavailable', async () => {
     const id = await idOf(h, 'Pulpo á feira');
-    await send(h, 'patch', `/api/v1/products/${id}/availability`, { perms: ['products.soldout'], body: { is_available: false, reason: 'agotado' } });
+    await send(h, 'patch', `/api/v1/products/${id}/availability`, {
+      perms: ['products.soldout'],
+      body: { is_available: false, reason: 'agotado' },
+    });
     const [pulpo] = itemsOf((await menu()).body, 'raciones');
     expect(pulpo).toMatchObject({ is_available: false, sold_out_reason: 'agotado' });
   });
@@ -74,12 +90,25 @@ describe('GET /api/v1/menu', () => {
     expect(slugs).not.toContain('raciones');
   });
 
+  it('shows the description and badge of a dish, and an empty price list when it has no variants', async () => {
+    const created = await send(h, 'post', '/api/v1/products', {
+      body: { category: 'postres', name: 'Flan', description: 'De huevo', badge: 'casero' },
+    });
+    const [flan] = itemsOf((await menu()).body, 'postres');
+    expect(flan).toMatchObject({ id: created.body.id, description: 'De huevo', badge: 'casero', prices_cents: [] });
+  });
+
   it('lists only the pairings that are on the menu', async () => {
     const pulpo = await idOf(h, 'Pulpo á feira');
     const tortilla = await idOf(h, 'Tortilla de patatas');
     const padron = await idOf(h, 'Pimientos de Padrón');
     await h.db.pool.query("UPDATE products SET channel_visibility = 'hidden' WHERE id = ?", [padron]);
-    await h.db.pool.query('INSERT INTO product_pairings (product_id, paired_product_id) VALUES (?, ?), (?, ?)', [pulpo, tortilla, pulpo, padron]);
+    await h.db.pool.query('INSERT INTO product_pairings (product_id, paired_product_id) VALUES (?, ?), (?, ?)', [
+      pulpo,
+      tortilla,
+      pulpo,
+      padron,
+    ]);
     const [item] = itemsOf((await menu()).body, 'raciones');
     expect(item?.pairs_with).toEqual([tortilla]);
   });

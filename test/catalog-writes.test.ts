@@ -1,4 +1,4 @@
-import { BAR_PRAZA_VENUE_ID, expectEventMatches, expectMatchesOpenApi } from '@barpraza/testing';
+import { expectEventMatches, expectMatchesOpenApi } from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Harness, idOf, outboxPayloads, send, startHarness } from './support/harness.js';
@@ -16,7 +16,8 @@ afterAll(async () => {
 });
 
 const rows = async (sql: string, params: unknown[] = []) => (await h.db.pool.query<RowDataPacket[]>(sql, params))[0];
-const categoryId = async (slug: string) => String((await rows('SELECT id FROM categories WHERE slug = ?', [slug]))[0]?.['id']);
+const categoryId = async (slug: string) =>
+  String((await rows('SELECT id FROM categories WHERE slug = ?', [slug]))[0]?.['id']);
 const actions = async () => (await outboxPayloads(h, 'audit.entry')).map((entry) => entry.data['action']);
 const changedFields = async () => (await outboxPayloads(h, 'product.updated')).map((event) => event.data['fields']);
 
@@ -41,10 +42,13 @@ describe('POST /api/v1/categories', () => {
     expect(res.body.error.code).toBe('validation_error');
   });
 
-  it.each(['Raciones', 'con espacios', "' OR 1=1 --", '../etc', 'x'.repeat(41), ''])('refuses the slug %j', async (slug) => {
-    const res = await send(h, 'post', '/api/v1/categories', { body: { slug, name: 'Nueva' } });
-    expect(res.status).toBe(422);
-  });
+  it.each(['Raciones', 'con espacios', "' OR 1=1 --", '../etc', 'x'.repeat(41), ''])(
+    'refuses the slug %j',
+    async (slug) => {
+      const res = await send(h, 'post', '/api/v1/categories', { body: { slug, name: 'Nueva' } });
+      expect(res.status).toBe(422);
+    },
+  );
 
   it.each([
     { slug: 'nueva', name: '' },
@@ -66,9 +70,17 @@ describe('POST /api/v1/categories', () => {
 });
 
 describe('PATCH /api/v1/categories/{id}', () => {
+  it('changes only the order and keeps the other fields', async () => {
+    const id = await categoryId('bebidas');
+    const res = await send(h, 'patch', `/api/v1/categories/${id}`, { body: { sort: 7 } });
+    expect(res.body).toMatchObject({ name: 'Bebidas', sort: 7, is_active: true });
+  });
+
   it('renames, reorders and hides a category', async () => {
     const id = await categoryId('bebidas');
-    const res = await send(h, 'patch', `/api/v1/categories/${id}`, { body: { name: 'Bebidas frías', sort: 9, is_active: false } });
+    const res = await send(h, 'patch', `/api/v1/categories/${id}`, {
+      body: { name: 'Bebidas frías', sort: 9, is_active: false },
+    });
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'patchCategoriesById');
     expect(res.body).toMatchObject({ id, name: 'Bebidas frías', sort: 9, is_active: false });
@@ -99,17 +111,26 @@ describe('PATCH /api/v1/categories/{id}', () => {
 
 describe('POST /api/v1/products', () => {
   it('creates a dish in a category by its slug, shown to all channels by default', async () => {
-    const res = await send(h, 'post', '/api/v1/products', { body: { category: 'bocadillos', name: 'Bocadillo de lomo' } });
+    const res = await send(h, 'post', '/api/v1/products', {
+      body: { category: 'bocadillos', name: 'Bocadillo de lomo' },
+    });
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'postProducts');
-    expect(res.body).toMatchObject({ category: 'bocadillos', name: 'Bocadillo de lomo', channel: 'all', description: null });
+    expect(res.body).toMatchObject({
+      category: 'bocadillos',
+      name: 'Bocadillo de lomo',
+      channel: 'all',
+      description: null,
+    });
     const [event] = await outboxPayloads(h, 'product.updated');
     expectEventMatches(event, 'product.updated');
     expect(await actions()).toContain('catalog.product_created');
   });
 
   it('refuses a category that does not exist or is hidden', async () => {
-    const hidden = await send(h, 'patch', `/api/v1/categories/${await categoryId('bebidas')}`, { body: { is_active: false } });
+    const hidden = await send(h, 'patch', `/api/v1/categories/${await categoryId('bebidas')}`, {
+      body: { is_active: false },
+    });
     expect(hidden.status).toBe(200);
     for (const category of ['nope', 'bebidas']) {
       const res = await send(h, 'post', '/api/v1/products', { body: { category, name: 'Plato' } });
@@ -128,6 +149,17 @@ describe('POST /api/v1/products', () => {
   ])('refuses the body %j', async (fields) => {
     const res = await send(h, 'post', '/api/v1/products', { body: { category: 'raciones', ...fields } });
     expect(res.status).toBe(422);
+  });
+
+  it('keeps the description and badge of a dish, and changes them when asked', async () => {
+    const created = await send(h, 'post', '/api/v1/products', {
+      body: { category: 'postres', name: 'Tarta de queso', description: 'Casera', badge: 'nuevo' },
+    });
+    const id = created.body.id as string;
+    const kept = await send(h, 'patch', `/api/v1/products/${id}`, { body: { name: 'Tarta de queso vasca' } });
+    expect(kept.body).toMatchObject({ description: 'Casera', badge: 'nuevo' });
+    const changed = await send(h, 'patch', `/api/v1/products/${id}`, { body: { description: null, badge: null } });
+    expect(changed.body).toMatchObject({ description: null, badge: null });
   });
 
   it('keeps a hostile name as plain text', async () => {
@@ -190,7 +222,12 @@ describe('PUT /api/v1/products/{id}/variants', () => {
   it('replaces the prices and keeps each price change in price_history', async () => {
     const id = await idOf(h, 'Pulpo á feira');
     const res = await send(h, 'put', `/api/v1/products/${id}/variants`, {
-      body: { variants: [{ name: 'Media', price_cents: 1200 }, { name: 'Entera', price_cents: 1900 }] },
+      body: {
+        variants: [
+          { name: 'Media', price_cents: 1200 },
+          { name: 'Entera', price_cents: 1900 },
+        ],
+      },
     });
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'putProductsByIdVariants');
@@ -198,7 +235,10 @@ describe('PUT /api/v1/products/{id}/variants', () => {
       { name: 'Media', price_cents: 1200 },
       { name: 'Entera', price_cents: 1900 },
     ]);
-    const history = await rows('SELECT variant_name, old_price_cents, new_price_cents, changed_by FROM price_history WHERE product_id = ?', [id]);
+    const history = await rows(
+      'SELECT variant_name, old_price_cents, new_price_cents, changed_by FROM price_history WHERE product_id = ?',
+      [id],
+    );
     expect(history).toEqual([
       { variant_name: 'Media', old_price_cents: 1100, new_price_cents: 1200, changed_by: expect.any(String) },
     ]);
@@ -208,16 +248,29 @@ describe('PUT /api/v1/products/{id}/variants', () => {
   it('records a new variant with no old price', async () => {
     const id = await idOf(h, 'Pulpo á feira');
     await send(h, 'put', `/api/v1/products/${id}/variants`, {
-      body: { variants: [{ name: 'Media', price_cents: 1100 }, { name: 'Entera', price_cents: 1900 }, { name: 'Tapa', price_cents: 600 }] },
+      body: {
+        variants: [
+          { name: 'Media', price_cents: 1100 },
+          { name: 'Entera', price_cents: 1900 },
+          { name: 'Tapa', price_cents: 600 },
+        ],
+      },
     });
-    const history = await rows("SELECT old_price_cents, new_price_cents FROM price_history WHERE variant_name = 'Tapa'");
+    const history = await rows(
+      "SELECT old_price_cents, new_price_cents FROM price_history WHERE variant_name = 'Tapa'",
+    );
     expect(history).toEqual([{ old_price_cents: null, new_price_cents: 600 }]);
   });
 
   it('writes nothing when the list is the same', async () => {
     const id = await idOf(h, 'Pulpo á feira');
     const res = await send(h, 'put', `/api/v1/products/${id}/variants`, {
-      body: { variants: [{ name: 'Media', price_cents: 1100 }, { name: 'Entera', price_cents: 1900 }] },
+      body: {
+        variants: [
+          { name: 'Media', price_cents: 1100 },
+          { name: 'Entera', price_cents: 1900 },
+        ],
+      },
     });
     expect(res.status).toBe(200);
     expect(await rows('SELECT id FROM price_history')).toEqual([]);
@@ -226,7 +279,12 @@ describe('PUT /api/v1/products/{id}/variants', () => {
 
   it.each([
     { variants: [] },
-    { variants: [{ name: 'Media', price_cents: 1 }, { name: 'Media', price_cents: 2 }] },
+    {
+      variants: [
+        { name: 'Media', price_cents: 1 },
+        { name: 'Media', price_cents: 2 },
+      ],
+    },
     { variants: [{ name: 'Media', price_cents: -1 }] },
     { variants: [{ name: 'Media', price_cents: 1.5 }] },
     { variants: [{ name: 'Media', price_cents: 1000001 }] },
@@ -241,7 +299,9 @@ describe('PUT /api/v1/products/{id}/variants', () => {
   });
 
   it('answers 404 for an unknown dish', async () => {
-    const res = await send(h, 'put', '/api/v1/products/nope/variants', { body: { variants: [{ name: 'Media', price_cents: 1 }] } });
+    const res = await send(h, 'put', '/api/v1/products/nope/variants', {
+      body: { variants: [{ name: 'Media', price_cents: 1 }] },
+    });
     expect(res.status).toBe(404);
     expectMatchesOpenApi(res, 'catalog', 'putProductsByIdVariants');
   });
@@ -260,9 +320,25 @@ describe('PUT /api/v1/products/{id}/allergens', () => {
       { code: 'gluten', may_contain: true },
     ]);
     expect(await changedFields()).toEqual([['allergens']]);
-    const audit = (await outboxPayloads(h, 'audit.entry')).find((entry) => entry.data['action'] === 'catalog.allergens_changed');
-    expect(audit?.data['before']).toContain('moluscos');
-    expect(audit?.data['after']).toContain('gluten');
+    const audit = (await outboxPayloads(h, 'audit.entry')).find(
+      (entry) => entry.data['action'] === 'catalog.allergens_changed',
+    );
+    const detail = audit?.data['data'] as Record<string, string>;
+    expect(detail['before']).toContain('moluscos');
+    expect(detail['after']).toContain('gluten');
+  });
+
+  it('writes nothing when the same allergens come in another order', async () => {
+    const id = await idOf(h, 'Croquetas de jamón');
+    const before = await outboxPayloads(h, 'product.updated');
+    await send(h, 'put', `/api/v1/products/${id}/allergens`, {
+      body: { allergens: [{ code: 'huevo' }, { code: 'gluten' }, { code: 'soja' }] },
+    });
+    const same = await send(h, 'put', `/api/v1/products/${id}/allergens`, {
+      body: { allergens: [{ code: 'soja' }, { code: 'gluten' }, { code: 'huevo' }] },
+    });
+    expect(same.status).toBe(200);
+    expect((await outboxPayloads(h, 'product.updated')).length).toBe(before.length + 1);
   });
 
   it('clears the allergens when the list is empty', async () => {
@@ -302,6 +378,15 @@ describe('PUT /api/v1/products/{id}/pairings', () => {
     expect(await changedFields()).toEqual([['pairings']]);
   });
 
+  it('writes nothing when the same pairings are sent again', async () => {
+    const id = await idOf(h, 'Pulpo á feira');
+    const other = await idOf(h, 'Tortilla de patatas');
+    await send(h, 'put', `/api/v1/products/${id}/pairings`, { body: { product_ids: [other] } });
+    const again = await send(h, 'put', `/api/v1/products/${id}/pairings`, { body: { product_ids: [other] } });
+    expect(again.body).toEqual({ id, pairs_with: [other] });
+    expect(await changedFields()).toEqual([['pairings']]);
+  });
+
   it('clears the pairings with an empty list', async () => {
     const id = await idOf(h, 'Pulpo á feira');
     const res = await send(h, 'put', `/api/v1/products/${id}/pairings`, { body: { product_ids: [] } });
@@ -327,14 +412,15 @@ describe('PUT /api/v1/products/{id}/pairings', () => {
     }
   });
 
-  it.each([{ product_ids: ['a', 'a'] }, { product_ids: Array.from({ length: 11 }, (_, index) => `p${index}`) }, { product_ids: [''] }])(
-    'refuses the pairings %j',
-    async (body) => {
-      const id = await idOf(h, 'Pulpo á feira');
-      const res = await send(h, 'put', `/api/v1/products/${id}/pairings`, { body });
-      expect(res.status).toBe(422);
-    },
-  );
+  it.each([
+    { product_ids: ['a', 'a'] },
+    { product_ids: Array.from({ length: 11 }, (_, index) => `p${index}`) },
+    { product_ids: [''] },
+  ])('refuses the pairings %j', async (body) => {
+    const id = await idOf(h, 'Pulpo á feira');
+    const res = await send(h, 'put', `/api/v1/products/${id}/pairings`, { body });
+    expect(res.status).toBe(422);
+  });
 
   it('answers 404 for an unknown dish', async () => {
     const res = await send(h, 'put', '/api/v1/products/nope/pairings', { body: { product_ids: [] } });
