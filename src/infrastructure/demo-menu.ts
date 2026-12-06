@@ -107,19 +107,30 @@ const DISHES: TemplateDish[] = [
   { category: 'bebidas', name: 'Zumo de naranja', gl: 'Zume de laranxa', prices: [300], allergens: [] },
 ];
 
+/** Sets the Galician name of a dish, also for dishes seeded before it had one. */
+async function upsertGalician(pool: DbPool, productId: string, name: string): Promise<void> {
+  await pool.query(
+    "INSERT INTO product_translations (product_id, locale, name) VALUES (?, 'gl', ?) AS new ON DUPLICATE KEY UPDATE name = new.name",
+    [productId, name],
+  );
+}
+
 async function seedDish(pool: DbPool, venueId: string, categoryId: string, sort: number): Promise<void> {
   const dish = DISHES[sort] as TemplateDish;
   const [found] = await pool.query<RowDataPacket[]>('SELECT id FROM products WHERE venue_id = ? AND name = ?', [
     venueId,
     dish.name,
   ]);
-  if (found.length > 0) return;
+  if (found.length > 0) {
+    await upsertGalician(pool, String(found[0]['id']), dish.gl);
+    return;
+  }
   const id = randomUUID();
   await pool.query(
     'INSERT INTO products (id, venue_id, category_id, name, sort, allergens_confirmed_at) VALUES (?, ?, ?, ?, ?, NOW(3))',
     [id, venueId, categoryId, dish.name, sort],
   );
-  await pool.query("INSERT INTO product_translations (product_id, locale, name) VALUES (?, 'gl', ?)", [id, dish.gl]);
+  await upsertGalician(pool, id, dish.gl);
   for (const [index, price] of dish.prices.entries()) {
     await pool.query(
       `INSERT INTO product_variants (id, product_id, name, price_cents, is_default, sort) VALUES (UUID(), ?, ?, ?, ?, ?)`,
