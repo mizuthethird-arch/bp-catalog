@@ -135,8 +135,11 @@ describe('GET /api/v1/menu', () => {
 
   it('shows the description and badge of a dish, and an empty price list when it has no variants', async () => {
     const created = await send(h, 'post', '/api/v1/products', {
-      body: { category: 'postres', name: 'Flan', description: 'De huevo', badge: 'casero' },
+      body: { category: 'postres', name: 'Flan', description: 'De huevo', badge: 'casero', channel: 'hidden' },
     });
+    const id = created.body.id as string;
+    await send(h, 'put', `/api/v1/products/${id}/allergens`, { body: { allergens: [] } });
+    await send(h, 'patch', `/api/v1/products/${id}`, { body: { channel: 'all' } });
     const [flan] = itemsOf((await menu()).body, 'postres');
     expect(flan).toMatchObject({ id: created.body.id, description: 'De huevo', badge: 'casero', prices_cents: [] });
   });

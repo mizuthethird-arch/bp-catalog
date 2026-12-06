@@ -1,6 +1,7 @@
 import { withTransaction, type DbPool } from '@barpraza/service-kit';
 import type { AllergenCode } from '../domain/catalog-values.js';
 import {
+  confirmAllergens,
   countActiveDishes,
   insertPriceChange,
   listAllergens,
@@ -78,10 +79,13 @@ export function createProductDetailsService(deps: { pool: DbPool }): ProductDeta
 
     setAllergens(actor, id, allergens) {
       return withTransaction(pool, async (tx) => {
-        if ((await lockProduct(tx, actor.venueId, id)) === null) return notFound();
+        const current = await lockProduct(tx, actor.venueId, id);
+        if (current === null) return notFound();
         const before: AllergenRow[] = await listAllergens(tx, id);
-        if (canonicalAllergens(before) === canonicalAllergens(allergens)) return ok({ id, allergens });
+        const changed = canonicalAllergens(before) !== canonicalAllergens(allergens);
+        if (!changed && current.allergensConfirmed) return ok({ id, allergens });
         await replaceAllergens(tx, id, allergens);
+        await confirmAllergens(tx, id, new Date());
         await recordChange(tx, actor, {
           action: 'catalog.allergens_changed',
           entity: 'product',

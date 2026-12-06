@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { withTransaction, type DbPool } from '@barpraza/service-kit';
-import type { Channel } from '../domain/catalog-values.js';
+import { PUBLIC_CHANNELS, type Channel } from '../domain/catalog-values.js';
 import {
   archiveProductRow,
   findCategoryBySlug,
@@ -11,7 +11,7 @@ import {
 } from '../infrastructure/catalog-writes.repository.js';
 import type { Actor } from './catalog.service.js';
 import { recordChange } from './journal.js';
-import { invalid, notFound, ok, type Outcome } from './outcome.js';
+import { conflict, invalid, notFound, ok, type Outcome } from './outcome.js';
 
 export interface ProductView {
   id: string;
@@ -21,6 +21,7 @@ export interface ProductView {
   badge: string | null;
   channel: Channel;
   sort: number;
+  allergens_confirmed: boolean;
 }
 
 export interface ProductInput {
@@ -50,7 +51,11 @@ const toView = (product: ProductRow): ProductView => ({
   badge: product.badge,
   channel: product.channel,
   sort: product.sort,
+  allergens_confirmed: product.allergensConfirmed,
 });
+
+const ALLERGENS_UNCONFIRMED = 'Save the allergens of this dish before showing it to guests';
+const isPublic = (channel: Channel): boolean => PUBLIC_CHANNELS.includes(channel);
 
 /** Strings for the audit: JSON for text, so null and an empty text stay different. */
 const fieldsOf = (product: ProductRow): Record<string, string> => ({
@@ -71,7 +76,14 @@ export function createProductService(deps: { pool: DbPool }): ProductService {
       return withTransaction(pool, async (tx) => {
         const category = await findCategoryBySlug(tx, actor.venueId, input.category);
         if (category === null || !category.isActive) return invalid(UNKNOWN_CATEGORY);
-        const product: ProductRow = { ...input, id: randomUUID(), categoryId: category.id, category: input.category };
+        const product: ProductRow = {
+          ...input,
+          id: randomUUID(),
+          categoryId: category.id,
+          category: input.category,
+          allergensConfirmed: false,
+        };
+        if (isPublic(product.channel)) return conflict('allergens_unconfirmed', ALLERGENS_UNCONFIRMED);
         await insertProduct(tx, actor.venueId, product);
         await recordChange(tx, actor, {
           action: 'catalog.product_created',
@@ -96,6 +108,9 @@ export function createProductService(deps: { pool: DbPool }): ProductService {
           channel: patch.channel ?? current.channel,
           sort: patch.sort ?? current.sort,
         };
+        if (isPublic(next.channel) && !next.allergensConfirmed) {
+          return conflict('allergens_unconfirmed', ALLERGENS_UNCONFIRMED);
+        }
         if (patch.category !== undefined && patch.category !== current.category) {
           const category = await findCategoryBySlug(tx, actor.venueId, patch.category);
           if (category === null || !category.isActive) return invalid(UNKNOWN_CATEGORY);
