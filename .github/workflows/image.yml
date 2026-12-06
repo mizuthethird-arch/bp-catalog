@@ -20,16 +20,24 @@ jobs:
 
       - name: Start a throwaway npm registry for this build
         run: |
+          sudo apt-get install -y apache2-utils >/dev/null
           mkdir -p /tmp/verdaccio/conf
+          ci_password=$(openssl rand -hex 16)
+          htpasswd -bcB /tmp/verdaccio/conf/htpasswd ci "$ci_password"
+          echo "//localhost:4873/:_auth=$(printf 'ci:%s' "$ci_password" | base64 -w0)" >> "$HOME/.npmrc"
           cat > /tmp/verdaccio/conf/config.yaml <<'EOT'
           storage: /verdaccio/storage
+          auth:
+            htpasswd:
+              file: /verdaccio/conf/htpasswd
+              max_users: 1
           uplinks:
             npmjs:
               url: https://registry.npmjs.org/
           packages:
             "@barpraza/*":
               access: $all
-              publish: $all
+              publish: $authenticated
             "**":
               access: $all
               proxy: npmjs
