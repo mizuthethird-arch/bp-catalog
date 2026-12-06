@@ -77,7 +77,11 @@ jobs:
       - name: Build the runtime image
         run: docker build --network host --target runtime --build-arg NPM_REGISTRY="$REGISTRY_URL" -t "$IMAGE:dev" -t "$IMAGE:${GITHUB_SHA}" .
 
-      - name: Push the image
+      - name: Build the migrate image (dev target, it has pnpm for pnpm migrate)
+        run: docker build --network host --target dev --build-arg NPM_REGISTRY="$REGISTRY_URL" -t "$IMAGE:migrate" .
+
+      - name: Push the images
         run: |
           docker push "$IMAGE:dev"
           docker push "$IMAGE:${GITHUB_SHA}"
+          docker push "$IMAGE:migrate"
