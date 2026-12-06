@@ -1,0 +1,75 @@
+name: image
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY_URL: http://localhost:4873
+      IMAGE: ghcr.io/mizuthethird-arch/bp-catalog
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start a throwaway npm registry for this build
+        run: |
+          mkdir -p /tmp/verdaccio/conf
+          cat > /tmp/verdaccio/conf/config.yaml <<'EOT'
+          storage: /verdaccio/storage
+          uplinks:
+            npmjs:
+              url: https://registry.npmjs.org/
+          packages:
+            "@barpraza/*":
+              access: $all
+              publish: $all
+            "**":
+              access: $all
+              proxy: npmjs
+          log: { type: stdout, format: pretty, level: warn }
+          EOT
+          docker run -d --name registry --network host -v /tmp/verdaccio/conf:/verdaccio/conf verdaccio/verdaccio:6.1.6
+          for attempt in $(seq 1 30); do
+            curl -fs http://localhost:4873/-/ping >/dev/null && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Publish the pinned @barpraza packages from their GitHub releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/pkgs
+          grep -oE "^  '@barpraza/[^']+'" pnpm-lock.yaml | tr -d "' " | sed 's/(.*//' | sort -u > /tmp/pkgs/list.txt
+          while read -r pkg; do
+            name=${pkg#@barpraza/}
+            name=${name%@*}
+            version=${pkg##*@}
+            gh release download "@barpraza/${name}@${version}" --repo mizuthethird-arch/bp-shared --pattern "*.tgz" --dir /tmp/pkgs
+            tgz="/tmp/pkgs/barpraza-${name}-${version}.tgz"
+            expected=$(grep -A1 -F "  '${pkg}':" pnpm-lock.yaml | grep -o 'sha512-[^}]*' | head -1)
+            actual="sha512-$(openssl dgst -sha512 -binary "$tgz" | base64 -w0)"
+            if [ "$expected" != "$actual" ]; then
+              echo "Integrity mismatch for ${pkg}: lockfile has ${expected}, release has ${actual}"
+              exit 1
+            fi
+            npm publish "$tgz" --registry "$REGISTRY_URL"
+          done < /tmp/pkgs/list.txt
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build the runtime image
+        run: docker build --network host --target runtime --build-arg NPM_REGISTRY="$REGISTRY_URL" -t "$IMAGE:dev" -t "$IMAGE:${GITHUB_SHA}" .
+
+      - name: Push the image
+        run: |
+          docker push "$IMAGE:dev"
+          docker push "$IMAGE:${GITHUB_SHA}"
