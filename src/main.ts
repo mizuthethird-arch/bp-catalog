@@ -9,7 +9,7 @@ import {
 } from '@barpraza/service-kit';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
-import { createCatalogService } from './application/catalog.service.js';
+import { createCatalogServices } from './application/services.js';
 import { loadCatalogConfig } from './config.js';
 
 const config = loadCatalogConfig();
@@ -26,7 +26,8 @@ const app = buildApp({
   pool,
   logger,
   broker,
-  service: createCatalogService({ pool }),
+  services: createCatalogServices({ pool }),
+  venueId: config.VENUE_ID,
   auth: createAuth({
     jwksUrl: config.JWKS_URL,
     issuer: config.JWT_ISSUER,

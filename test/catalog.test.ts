@@ -15,7 +15,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { buildApp } from '../src/app.js';
-import { createCatalogService } from '../src/application/catalog.service.js';
+import { createCatalogServices } from '../src/application/services.js';
 import { loadCatalogConfig } from '../src/config.js';
 import { seedDemoMenu } from '../src/infrastructure/demo-menu.js';
 
@@ -56,7 +56,8 @@ beforeAll(async () => {
     pool: db.pool,
     logger: createLogger('silent'),
     broker,
-    service: createCatalogService({ pool: db.pool }),
+    services: createCatalogServices({ pool: db.pool }),
+    venueId: BAR_PRAZA_VENUE_ID,
     auth: createAuth({ jwksUrl: `${jwks.url}/jwks`, issuer: jwks.issuer }),
     csrf: { allowedOrigins: [ORIGIN], cookieName: 'bp_csrf' },
   });

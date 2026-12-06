@@ -1,16 +1,20 @@
 import { createService, pingBroker, pingDb, type Broker, type DbPool } from '@barpraza/service-kit';
 import type { Express } from 'express';
 import type { Logger } from 'pino';
-import { registerProductRoutes, type ProductRouteDeps } from './http/products.js';
+import { registerCategoryRoutes } from './http/categories.js';
+import type { RouteDeps } from './http/deps.js';
+import { registerMenuRoutes } from './http/menu.js';
+import { registerProductWriteRoutes } from './http/product-writes.js';
+import { registerProductRoutes } from './http/products.js';
 
-export interface AppDeps extends ProductRouteDeps {
+export interface AppDeps extends RouteDeps {
   serviceName: string;
   pool: DbPool;
   logger: Logger;
   broker: Broker;
 }
 
-/** Builds bp-catalog: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) and the dish routes. */
+/** Builds bp-catalog: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) and the catalog routes. */
 export function buildApp(deps: AppDeps): Express {
   return createService({
     serviceName: deps.serviceName,
@@ -19,6 +23,9 @@ export function buildApp(deps: AppDeps): Express {
     pingBroker: () => pingBroker(deps.broker),
     routes: (app) => {
       registerProductRoutes(app, deps);
+      registerCategoryRoutes(app, deps);
+      registerProductWriteRoutes(app, deps);
+      registerMenuRoutes(app, deps);
     },
   });
 }

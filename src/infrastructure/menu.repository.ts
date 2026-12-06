@@ -1,0 +1,93 @@
+import type { RowDataPacket } from 'mysql2/promise';
+import { PUBLIC_CHANNELS, type AllergenCode, type Channel, type Locale } from '../domain/catalog-values.js';
+import type { Db } from './catalog.repository.js';
+
+export interface MenuCategoryRow {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface MenuDishRow {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string | null;
+  badge: string | null;
+  isAvailable: boolean;
+  soldOutReason: string | null;
+}
+
+export interface MenuAllergenRow {
+  productId: string;
+  code: AllergenCode;
+  name: string;
+  mayContain: boolean;
+}
+
+export interface PairingRow {
+  productId: string;
+  pairedId: string;
+}
+
+export async function listMenuCategories(db: Db, venueId: string): Promise<MenuCategoryRow[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    'SELECT id, slug, name FROM categories WHERE venue_id = ? AND is_active = 1 ORDER BY sort, name',
+    [venueId],
+  );
+  return rows.map((row) => ({ id: String(row['id']), slug: String(row['slug']), name: String(row['name']) }));
+}
+
+/** The dishes a guest can see: not archived, in an active category and in a public channel. */
+export async function listMenuDishes(
+  db: Db,
+  venueId: string,
+  channels: readonly Channel[] = PUBLIC_CHANNELS,
+): Promise<MenuDishRow[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT p.id, p.category_id, p.name, p.description, p.badge, p.is_available, p.sold_out_reason
+       FROM products p JOIN categories c ON c.id = p.category_id
+      WHERE p.venue_id = ? AND p.archived_at IS NULL AND c.is_active = 1 AND p.channel_visibility IN (?)
+      ORDER BY c.sort, p.sort, p.name`,
+    [venueId, [...channels]],
+  );
+  return rows.map((row) => ({
+    id: String(row['id']),
+    categoryId: String(row['category_id']),
+    name: String(row['name']),
+    description: row['description'] === null ? null : String(row['description']),
+    badge: row['badge'] === null ? null : String(row['badge']),
+    isAvailable: row['is_available'] === 1,
+    soldOutReason: row['sold_out_reason'] === null ? null : String(row['sold_out_reason']),
+  }));
+}
+
+/** The allergens of every dish of the venue, named in the locale asked for. */
+export async function listMenuAllergens(db: Db, venueId: string, locale: Locale): Promise<MenuAllergenRow[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT a.product_id, a.allergen_code, a.may_contain, al.name_es, al.name_gl
+       FROM product_allergens a
+       JOIN products p ON p.id = a.product_id
+       JOIN allergens al ON al.code = a.allergen_code
+      WHERE p.venue_id = ?
+      ORDER BY a.allergen_code`,
+    [venueId],
+  );
+  return rows.map((row) => ({
+    productId: String(row['product_id']),
+    code: String(row['allergen_code']) as AllergenCode,
+    name: String(locale === 'gl' ? row['name_gl'] : row['name_es']),
+    mayContain: row['may_contain'] === 1,
+  }));
+}
+
+export async function listMenuPairings(db: Db, venueId: string): Promise<PairingRow[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT pp.product_id, pp.paired_product_id
+       FROM product_pairings pp JOIN products p ON p.id = pp.product_id
+      WHERE p.venue_id = ?
+      ORDER BY pp.paired_product_id`,
+    [venueId],
+  );
+  return rows.map((row) => ({ productId: String(row['product_id']), pairedId: String(row['paired_product_id']) }));
+}
