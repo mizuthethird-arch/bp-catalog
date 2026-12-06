@@ -35,7 +35,7 @@ describe('GET /api/v1/admin/products/{id}', () => {
         { name: 'Entera', price_cents: 1900 },
       ],
       allergens: [{ code: 'moluscos', may_contain: false }],
-      translations: { gl: null, en: null, pt: null },
+      translations: { gl: 'Polbo á feira', en: null, pt: null },
     });
   });
 
