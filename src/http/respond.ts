@@ -11,6 +11,10 @@ export function respond<T>(res: Response, outcome: Outcome<T>): void {
     res.status(404).json({ error: { code: 'not_found', message: 'Not found' } });
     return;
   }
+  if (outcome.kind === 'conflict') {
+    res.status(409).json({ error: { code: outcome.code, message: outcome.message } });
+    return;
+  }
   res.status(422).json({ error: { code: 'validation_error', message: outcome.message } });
 }
 

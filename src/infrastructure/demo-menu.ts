@@ -26,13 +26,10 @@ async function seedDish(pool: DbPool, venueId: string, categoryId: string, sort:
   ]);
   if (found.length > 0) return;
   const id = randomUUID();
-  await pool.query('INSERT INTO products (id, venue_id, category_id, name, sort) VALUES (?, ?, ?, ?, ?)', [
-    id,
-    venueId,
-    categoryId,
-    dish.name,
-    sort,
-  ]);
+  await pool.query(
+    'INSERT INTO products (id, venue_id, category_id, name, sort, allergens_confirmed_at) VALUES (?, ?, ?, ?, ?, NOW(3))',
+    [id, venueId, categoryId, dish.name, sort],
+  );
   for (const [index, price] of dish.prices.entries()) {
     await pool.query(
       `INSERT INTO product_variants (id, product_id, name, price_cents, is_default, sort) VALUES (UUID(), ?, ?, ?, ?, ?)`,

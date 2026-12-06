@@ -24,6 +24,7 @@ export interface ProductRow {
   badge: string | null;
   channel: Channel;
   sort: number;
+  allergensConfirmed: boolean;
 }
 
 export interface VariantRow {
@@ -53,6 +54,7 @@ const toProduct = (row: RowDataPacket): ProductRow => ({
   badge: row['badge'] === null ? null : String(row['badge']),
   channel: String(row['channel_visibility']) as Channel,
   sort: Number(row['sort']),
+  allergensConfirmed: row['allergens_confirmed'] === 1,
 });
 
 /** The category with this slug in the venue, hidden ones included, or null. */
@@ -95,7 +97,8 @@ export async function saveCategory(db: Db, venueId: string, category: CategoryRo
   ]);
 }
 
-const PRODUCT_COLUMNS = `p.id, p.category_id, c.slug, p.name, p.description, p.badge, p.channel_visibility, p.sort`;
+const PRODUCT_COLUMNS = `p.id, p.category_id, c.slug, p.name, p.description, p.badge, p.channel_visibility, p.sort,
+  (p.allergens_confirmed_at IS NOT NULL) AS allergens_confirmed`;
 
 /** The dish of the venue that is not archived, locked until the transaction ends, or null. */
 export async function lockProduct(db: Db, venueId: string, id: string): Promise<ProductRow | null> {
@@ -223,4 +226,9 @@ export async function countActiveDishes(db: Db, venueId: string, ids: string[]):
     [venueId, ids],
   );
   return Number(rows[0]?.['total']);
+}
+
+/** Marks the allergens of a dish as saved by the owner, so it may be shown publicly. */
+export async function confirmAllergens(db: Db, productId: string, at: Date): Promise<void> {
+  await db.query('UPDATE products SET allergens_confirmed_at = ? WHERE id = ?', [at, productId]);
 }

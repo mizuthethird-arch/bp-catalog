@@ -127,21 +127,30 @@ describe('PATCH /api/v1/categories/{id}', () => {
 });
 
 describe('POST /api/v1/products', () => {
-  it('creates a dish in a category by its slug, shown to all channels by default', async () => {
+  it('creates a hidden dish in a category by its slug', async () => {
     const res = await send(h, 'post', '/api/v1/products', {
-      body: { category: 'bocadillos', name: 'Bocadillo de lomo' },
+      body: { category: 'bocadillos', name: 'Bocadillo de lomo', channel: 'hidden' },
     });
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'postProducts');
     expect(res.body).toMatchObject({
       category: 'bocadillos',
       name: 'Bocadillo de lomo',
-      channel: 'all',
+      channel: 'hidden',
       description: null,
     });
     const [event] = await outboxPayloads(h, 'product.updated');
     expectEventMatches(event, 'product.updated');
     expect(await actions()).toContain('catalog.product_created');
+  });
+
+  it('refuses a dish shown to all channels by default while its allergens are not saved', async () => {
+    const res = await send(h, 'post', '/api/v1/products', {
+      body: { category: 'bocadillos', name: 'Bocadillo de lomo' },
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('allergens_unconfirmed');
+    expect(await actions()).not.toContain('catalog.product_created');
   });
 
   it('refuses a category that does not exist or is hidden', async () => {
@@ -170,7 +179,7 @@ describe('POST /api/v1/products', () => {
 
   it('keeps the description and badge of a dish, and changes them when asked', async () => {
     const created = await send(h, 'post', '/api/v1/products', {
-      body: { category: 'postres', name: 'Tarta de queso', description: 'Casera', badge: 'nuevo' },
+      body: { category: 'postres', name: 'Tarta de queso', description: 'Casera', badge: 'nuevo', channel: 'hidden' },
     });
     const id = created.body.id as string;
     const kept = await send(h, 'patch', `/api/v1/products/${id}`, { body: { name: 'Tarta de queso vasca' } });
@@ -181,7 +190,7 @@ describe('POST /api/v1/products', () => {
 
   it('keeps a hostile name as plain text', async () => {
     const name = `<img src=x onerror=alert(1)> ' OR 1=1 --`;
-    const res = await send(h, 'post', '/api/v1/products', { body: { category: 'raciones', name } });
+    const res = await send(h, 'post', '/api/v1/products', { body: { category: 'raciones', name, channel: 'hidden' } });
     expect(res.status).toBe(200);
     expect(res.body.name).toBe(name);
   });
