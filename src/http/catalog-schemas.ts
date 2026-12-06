@@ -77,10 +77,17 @@ export const allergensSchema = z.strictObject({
 export const pairingsSchema = z.strictObject({
   product_ids: z
     .array(productId)
-    .max(10)
+    .max(3)
     .refine((ids) => allDifferent(ids, (id) => id)),
 });
 
+const allergenCodes = z
+  .string()
+  .max(200)
+  .transform((value) => value.split(',').filter((code) => code !== ''))
+  .pipe(z.array(z.enum(ALLERGEN_CODES)));
+
 export const menuQuerySchema = z.strictObject({
   locale: z.enum(LOCALES).default('es'),
+  exclude_allergens: allergenCodes.default([]),
 });

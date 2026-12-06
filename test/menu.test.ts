@@ -30,7 +30,8 @@ describe('GET /api/v1/menu', () => {
     const res = await menu();
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'getMenu');
-    expect(res.headers['cache-control']).toBe('no-cache');
+    expect(res.headers['cache-control']).toBe('public, max-age=60');
+    expect(res.headers['etag']).toMatch(/^W\//);
     expect(res.body.categories.map((category: { slug: string }) => category.slug)).toEqual([
       'raciones',
       'bocadillos',
@@ -55,11 +56,53 @@ describe('GET /api/v1/menu', () => {
     expect(croquetas?.allergens.map((allergen) => allergen.name)).toEqual(['Cereais con glute', 'Ovos', 'Leite']);
   });
 
-  it.each(['?locale=en', '?locale=', '?locale=ES', '?locale=es&locale=gl'])('refuses the query %s', async (query) => {
-    const res = await menu(query);
-    expect(res.status).toBe(422);
-    expectMatchesOpenApi(res, 'catalog', 'getMenu');
+  it('answers 304 when the browser already holds the same menu', async () => {
+    const first = await menu();
+    const again = await send(h, 'get', '/api/v1/menu', {
+      anonymous: true,
+      headers: { 'If-None-Match': first.headers['etag'] as string },
+    });
+    expect(again.status).toBe(304);
   });
+
+  it('changes the ETag as soon as a dish changes, with no cache to clear', async () => {
+    const before = (await menu()).headers['etag'];
+    await h.db.pool.query("UPDATE products SET is_available = 0 WHERE name = 'Pulpo á feira'");
+    const after = (await menu()).headers['etag'];
+    expect(after).not.toBe(before);
+  });
+
+  it('leaves out the dishes that contain or may contain the allergens asked', async () => {
+    const res = await menu('?exclude_allergens=moluscos,gluten');
+    expect(res.status).toBe(200);
+    expectMatchesOpenApi(res, 'catalog', 'getMenu');
+    const names = res.body.categories.flatMap((category: { items: MenuItem[] }) =>
+      category.items.map((item) => item.name),
+    );
+    expect(names).toContain('Tortilla de patatas');
+    expect(names).not.toContain('Pulpo á feira');
+    expect(names).not.toContain('Croquetas de jamón');
+  });
+
+  it('leaves an excluded dish out of the pairings too', async () => {
+    const pulpo = await idOf(h, 'Pulpo á feira');
+    const croquetas = await idOf(h, 'Croquetas de jamón');
+    await h.db.pool.query('INSERT INTO product_pairings (product_id, paired_product_id) VALUES (?, ?)', [
+      pulpo,
+      croquetas,
+    ]);
+    const [item] = itemsOf((await menu('?exclude_allergens=gluten')).body, 'raciones');
+    expect(item?.pairs_with).not.toContain(croquetas);
+  });
+
+  it.each(['?locale=en', '?locale=', '?locale=ES', '?locale=es&locale=gl', '?exclude_allergens=nueces'])(
+    'refuses the query %s',
+    async (query) => {
+      const res = await menu(query);
+      expect(res.status).toBe(422);
+      expectMatchesOpenApi(res, 'catalog', 'getMenu');
+    },
+  );
 
   it('shows the dishes of the app and of all channels only, and not the archived ones', async () => {
     await h.db.pool.query("UPDATE products SET channel_visibility = 'bar' WHERE name = 'Tortilla de patatas'");
@@ -111,5 +154,39 @@ describe('GET /api/v1/menu', () => {
     ]);
     const [item] = itemsOf((await menu()).body, 'raciones');
     expect(item?.pairs_with).toEqual([tortilla]);
+  });
+});
+
+describe('GET /api/v1/products/{id}', () => {
+  it('answers a public dish with its allergens, prices and pairings, without a session', async () => {
+    const pulpo = await idOf(h, 'Pulpo á feira');
+    const tortilla = await idOf(h, 'Tortilla de patatas');
+    await h.db.pool.query('INSERT INTO product_pairings (product_id, paired_product_id) VALUES (?, ?)', [
+      pulpo,
+      tortilla,
+    ]);
+    const res = await send(h, 'get', `/api/v1/products/${pulpo}`, { anonymous: true });
+    expect(res.status).toBe(200);
+    expectMatchesOpenApi(res, 'catalog', 'getProductsById');
+    expect(res.headers['cache-control']).toBe('public, max-age=60');
+    expect(res.body).toMatchObject({
+      id: pulpo,
+      name: 'Pulpo á feira',
+      prices_cents: [1100, 1900],
+      allergens: [{ code: 'moluscos', name: 'Moluscos', may_contain: false }],
+      pairs_with: [tortilla],
+    });
+  });
+
+  it('answers 404 for a dish the menu does not show', async () => {
+    const hidden = await idOf(h, 'Pimientos de Padrón');
+    const archived = await idOf(h, 'Empanada de bonito');
+    await h.db.pool.query("UPDATE products SET channel_visibility = 'hidden' WHERE id = ?", [hidden]);
+    await h.db.pool.query('UPDATE products SET archived_at = NOW(3) WHERE id = ?', [archived]);
+    for (const id of [hidden, archived, 'nope']) {
+      const res = await send(h, 'get', `/api/v1/products/${id}`, { anonymous: true });
+      expect(res.status).toBe(404);
+      expectMatchesOpenApi(res, 'catalog', 'getProductsById');
+    }
   });
 });
