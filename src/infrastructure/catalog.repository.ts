@@ -4,8 +4,10 @@ import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 export type Db = DbPool | PoolConnection;
 
 export interface Category {
+  id: string;
   slug: string;
   name: string;
+  sort: number;
   count: number;
 }
 
@@ -27,13 +29,19 @@ export interface Availability {
 /** The active categories in order, each with how many dishes it has. */
 export async function listCategories(db: Db, venueId: string): Promise<Category[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT c.slug, c.name, COUNT(p.id) AS total FROM categories c
+    `SELECT c.id, c.slug, c.name, c.sort, COUNT(p.id) AS total FROM categories c
        LEFT JOIN products p ON p.category_id = c.id AND p.archived_at IS NULL
       WHERE c.venue_id = ? AND c.is_active = 1
       GROUP BY c.id, c.slug, c.name, c.sort ORDER BY c.sort, c.name`,
     [venueId],
   );
-  return rows.map((row) => ({ slug: String(row['slug']), name: String(row['name']), count: Number(row['total']) }));
+  return rows.map((row) => ({
+    id: String(row['id']),
+    slug: String(row['slug']),
+    name: String(row['name']),
+    sort: Number(row['sort']),
+    count: Number(row['total']),
+  }));
 }
 
 /** The dishes that are not archived, of one category when its slug is given. */
