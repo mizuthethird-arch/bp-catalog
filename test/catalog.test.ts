@@ -64,7 +64,14 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of ['product_allergens', 'product_variants', 'products', 'categories', 'outbox']) {
+  for (const table of [
+    'product_translations',
+    'product_allergens',
+    'product_variants',
+    'products',
+    'categories',
+    'outbox',
+  ]) {
     await db.pool.query(`DELETE FROM ${table}`);
   }
   await seedDemoMenu(db.pool, BAR_PRAZA_VENUE_ID);
@@ -127,8 +134,17 @@ describe('GET /api/v1/admin/products', () => {
     await db.pool.query("UPDATE products SET archived_at = NOW(3) WHERE name = 'Empanada de bonito'");
     const res = await list();
     const seen = res.body.items.map((item: { channel_visibility: string[] }) => item.channel_visibility);
-    expect(res.body.items).toHaveLength(4);
+    expect(res.body.items).toHaveLength(25);
     expect(seen.slice(0, 2)).toEqual([[], ['bar']]);
+  });
+
+  it('seeds the template dishes and drinks, each with its Galician name', async () => {
+    const [total] = await db.pool.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM products');
+    expect(total[0]?.['total']).toBe(26);
+    const [galician] = await db.pool.query<RowDataPacket[]>(
+      "SELECT t.name FROM product_translations t JOIN products p ON p.id = t.product_id WHERE t.locale = 'gl' AND p.name = 'Pulpo á feira'",
+    );
+    expect(galician[0]?.['name']).toBe('Polbo á feira');
   });
 
   it('names an allergen the dish may contain in both lists, and a dish without prices has none', async () => {
