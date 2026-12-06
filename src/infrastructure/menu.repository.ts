@@ -16,6 +16,7 @@ export interface MenuDishRow {
   badge: string | null;
   isAvailable: boolean;
   soldOutReason: string | null;
+  photoId: string | null;
 }
 
 export interface MenuAllergenRow {
@@ -45,8 +46,10 @@ export async function listMenuDishes(
   channels: readonly Channel[] = PUBLIC_CHANNELS,
 ): Promise<MenuDishRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT p.id, p.category_id, p.name, p.description, p.badge, p.is_available, p.sold_out_reason
-       FROM products p JOIN categories c ON c.id = p.category_id
+    `SELECT p.id, p.category_id, p.name, p.description, p.badge, p.is_available, p.sold_out_reason, m.id AS photo_id
+       FROM products p
+       JOIN categories c ON c.id = p.category_id
+       LEFT JOIN product_media m ON m.product_id = p.id
       WHERE p.venue_id = ? AND p.archived_at IS NULL AND c.is_active = 1 AND p.channel_visibility IN (?)
       ORDER BY c.sort, p.sort, p.name`,
     [venueId, [...channels]],
@@ -59,6 +62,7 @@ export async function listMenuDishes(
     badge: row['badge'] === null ? null : String(row['badge']),
     isAvailable: row['is_available'] === 1,
     soldOutReason: row['sold_out_reason'] === null ? null : String(row['sold_out_reason']),
+    photoId: row['photo_id'] === null ? null : String(row['photo_id']),
   }));
 }
 

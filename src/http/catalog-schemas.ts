@@ -91,3 +91,25 @@ export const menuQuerySchema = z.strictObject({
   locale: z.enum(LOCALES).default('es'),
   exclude_allergens: allergenCodes.default([]),
 });
+
+export const translationsSchema = z.strictObject({
+  translations: z
+    .strictObject({
+      gl: dishName.optional(),
+      en: dishName.optional(),
+      pt: dishName.optional(),
+    })
+    .refine(hasAnyField),
+});
+
+export const translationsParamsSchema = z.object({ entity: z.literal('products') });
+
+export const dailyFeaturesSchema = z
+  .strictObject({
+    plato_del_dia: productId.nullable(),
+    specials: z.array(productId).max(6),
+  })
+  .refine((value) => {
+    const ids = value.plato_del_dia === null ? value.specials : [value.plato_del_dia, ...value.specials];
+    return allDifferent(ids, (id) => id);
+  });

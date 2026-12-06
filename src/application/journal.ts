@@ -4,7 +4,7 @@ import type { Actor } from './catalog.service.js';
 
 export interface Change {
   action: string;
-  entity: 'category' | 'product';
+  entity: 'category' | 'product' | 'daily_features';
   entityId: string;
   /** Values before the change, as strings, keyed by field. */
   before: Record<string, string>;

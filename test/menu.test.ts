@@ -95,7 +95,7 @@ describe('GET /api/v1/menu', () => {
     expect(item?.pairs_with).not.toContain(croquetas);
   });
 
-  it.each(['?locale=en', '?locale=', '?locale=ES', '?locale=es&locale=gl', '?exclude_allergens=nueces'])(
+  it.each(['?locale=fr', '?locale=', '?locale=ES', '?locale=es&locale=gl', '?exclude_allergens=nueces'])(
     'refuses the query %s',
     async (query) => {
       const res = await menu(query);

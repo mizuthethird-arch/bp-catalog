@@ -57,6 +57,9 @@ export async function startHarness(): Promise<Harness> {
     jwks,
     async reset() {
       for (const table of [
+        'daily_features',
+        'product_media',
+        'product_translations',
         'price_history',
         'product_pairings',
         'product_allergens',
@@ -95,6 +98,42 @@ export async function send(
   }
   if (method === 'get') return req;
   return req.send(options.body === undefined ? {} : (options.body as object));
+}
+
+/** Uploads a raw image as a signed-in staff member, or anonymously with options.anonymous. */
+export async function sendImage(
+  harness: Harness,
+  url: string,
+  image: Buffer,
+  contentType: string,
+  options: SendOptions = {},
+) {
+  const req = request(harness.app).post(url).set('content-type', contentType);
+  if (!options.anonymous) {
+    const access = await harness.jwks.signStaffToken({ role: 'owner', perms: options.perms ?? [WRITE_PERMISSION] });
+    req.set('Cookie', `bp_staff=${access}; bp_csrf=${CSRF_TOKEN}`);
+  }
+  if (options.csrf !== false) req.set('Origin', ORIGIN).set('X-CSRF-Token', CSRF_TOKEN);
+  return req.send(image);
+}
+
+/** Reads a photo as raw bytes, so the test can compare them with what was uploaded. */
+export function download(harness: Harness, url: string): Promise<{ status: number; type: string; bytes: Buffer }> {
+  return new Promise((resolve, reject) => {
+    request(harness.app)
+      .get(url)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+        res.on('error', done);
+      })
+      .end((error, res) => {
+        if (error) return reject(error);
+        resolve({ status: res.status, type: String(res.headers['content-type'] ?? ''), bytes: res.body as Buffer });
+      });
+  });
 }
 
 export async function idOf(harness: Harness, name: string): Promise<string> {

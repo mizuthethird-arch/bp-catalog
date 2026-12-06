@@ -1,9 +1,12 @@
 import type { DbPool } from '@barpraza/service-kit';
 import { createCatalogService, type CatalogService } from './catalog.service.js';
 import { createCategoryService, type CategoryService } from './category.service.js';
+import { createDailyService, type DailyService } from './daily.service.js';
+import { createMediaService, type MediaService } from './media.service.js';
 import { createMenuService, type MenuService } from './menu.service.js';
 import { createProductDetailsService, type ProductDetailsService } from './product-details.service.js';
 import { createProductService, type ProductService } from './product.service.js';
+import { createTranslationsService, type TranslationsService } from './translations.service.js';
 
 export interface CatalogServices {
   catalog: CatalogService;
@@ -11,6 +14,9 @@ export interface CatalogServices {
   products: ProductService;
   details: ProductDetailsService;
   menu: MenuService;
+  media: MediaService;
+  translations: TranslationsService;
+  daily: DailyService;
 }
 
 /** Builds every service of bp-catalog on one pool. */
@@ -21,5 +27,8 @@ export function createCatalogServices(deps: { pool: DbPool }): CatalogServices {
     products: createProductService(deps),
     details: createProductDetailsService(deps),
     menu: createMenuService(deps),
+    media: createMediaService(deps),
+    translations: createTranslationsService(deps),
+    daily: createDailyService(deps),
   };
 }
