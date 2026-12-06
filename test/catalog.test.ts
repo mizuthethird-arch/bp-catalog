@@ -147,6 +147,17 @@ describe('GET /api/v1/admin/products', () => {
     expect(galician[0]?.['name']).toBe('Polbo á feira');
   });
 
+  it('restores the Galician name of a dish that already exists without one', async () => {
+    const id = await idOf('Pulpo á feira');
+    await db.pool.query("DELETE FROM product_translations WHERE product_id = ? AND locale = 'gl'", [id]);
+    await seedDemoMenu(db.pool, BAR_PRAZA_VENUE_ID);
+    const [galician] = await db.pool.query<RowDataPacket[]>(
+      "SELECT name FROM product_translations WHERE product_id = ? AND locale = 'gl'",
+      [id],
+    );
+    expect(galician[0]?.['name']).toBe('Polbo á feira');
+  });
+
   it('names an allergen the dish may contain in both lists, and a dish without prices has none', async () => {
     const id = await idOf('Pimientos de Padrón');
     await db.pool.query("INSERT INTO product_allergens VALUES (?, 'gluten', 1)", [id]);
