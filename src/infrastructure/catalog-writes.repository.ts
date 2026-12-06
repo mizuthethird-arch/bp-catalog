@@ -100,6 +100,16 @@ export async function saveCategory(db: Db, venueId: string, category: CategoryRo
 const PRODUCT_COLUMNS = `p.id, p.category_id, c.slug, p.name, p.description, p.badge, p.channel_visibility, p.sort,
   (p.allergens_confirmed_at IS NOT NULL) AS allergens_confirmed`;
 
+/** The dish of the venue that is not archived, read without a lock. */
+export async function findProduct(db: Db, venueId: string, id: string): Promise<ProductRow | null> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT ${PRODUCT_COLUMNS} FROM products p JOIN categories c ON c.id = p.category_id
+      WHERE p.id = ? AND p.venue_id = ? AND p.archived_at IS NULL`,
+    [id, venueId],
+  );
+  return rows[0] ? toProduct(rows[0]) : null;
+}
+
 /** The dish of the venue that is not archived, locked until the transaction ends, or null. */
 export async function lockProduct(db: Db, venueId: string, id: string): Promise<ProductRow | null> {
   const [rows] = await db.query<RowDataPacket[]>(

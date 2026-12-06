@@ -3,6 +3,7 @@ import type { Express, Response } from 'express';
 import { z } from 'zod';
 import { requireCsrf } from './csrf.js';
 import type { RouteDeps } from './deps.js';
+import { respond } from './respond.js';
 
 const availability = z.strictObject({
   is_available: z.boolean(),
@@ -17,6 +18,11 @@ export function registerProductRoutes(app: Express, { services, auth, csrf }: Ro
     const category = z.string().max(40).optional().safeParse(req.query['category']);
     res.setHeader('Cache-Control', 'no-store');
     res.json(await services.catalog.products(staffOf(res).venueId, category.success ? category.data : ''));
+  });
+
+  app.get('/api/v1/admin/products/:id', auth.requireStaff('catalog.manage'), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    respond(res, await services.productDetail.read(staffOf(res).venueId, String(req.params['id'])));
   });
 
   app.patch(
