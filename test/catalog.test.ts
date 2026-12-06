@@ -118,6 +118,7 @@ describe('GET /api/v1/admin/products', () => {
     ]);
     expect(card.items[0]).toMatchObject({ name: 'Pulpo á feira', prices_cents: [1100, 1900], allergens: ['moluscos'] });
     expect(res.body.items[0]).toMatchObject({ stock_level: null, may_contain: [], channel_visibility: ['app', 'bar'] });
+    expect(res.body.categories[0]).toMatchObject({ id: expect.any(String), sort: expect.any(Number) });
   });
 
   it('lists everything without a category, hidden and bar-only dishes too, and no archived one', async () => {

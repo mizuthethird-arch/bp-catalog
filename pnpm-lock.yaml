@@ -181,8 +181,8 @@ importers:
   .:
     dependencies:
       '@barpraza/contracts':
-        specifier: 0.13.2
-        version: 0.13.2
+        specifier: 0.14.0
+        version: 0.14.0
       '@barpraza/service-kit':
         specifier: 0.11.1
         version: 0.11.1(@types/node@26.6.6)
@@ -203,8 +203,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@barpraza/testing':
-        specifier: 0.5.10
-        version: 0.5.10(@types/node@26.6.6)(bare-buffer@3.7.3)
+        specifier: 0.5.11
+        version: 0.5.11(@types/node@26.6.6)(bare-buffer@3.7.3)
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.15.0)
@@ -267,8 +267,8 @@ packages:
   '@balena/dockerignore@1.0.2':
     resolution: {integrity: sha512-wMue2Sy4GAVTk6Ic4tJVcnfdau+gx2EnG7S+uAEe+TWJFqE4YoWN4/H8MSLj4eYJKxGg26lZwboEniNiNwZQ6Q==}
 
-  '@barpraza/contracts@0.13.2':
-    resolution: {integrity: sha512-R1YSCVvh/x4YKChSJc/O+XGyOJVJr/JUFfBquTdKKo/F+psUF23O512NxkHOVK8uHP8z+C0KsSvbf8GcQVPv0A==}
+  '@barpraza/contracts@0.14.0':
+    resolution: {integrity: sha512-jYILdHk3I2LT5zEE+1MA6ZhiizKpN4G0TkM/I7HnLZde42FM9neSLrRJOraifJFGQgFluLJAIMRXDPu8hxFIJg==}
 
   '@barpraza/contracts@0.8.0':
     resolution: {integrity: sha512-UbqOOAW6DTah0Pj4MnL9jFYRzNtIxC9ghcqbWyV9qfS+hDjokzgK+4zAqySF6ofBQjBJzGxLOE3ZVoilLzlAwg==}
@@ -277,8 +277,8 @@ packages:
     resolution: {integrity: sha512-V5HRxilGcKzY5akOaIiQgj6aQHPPP2/wsti2kjqn34sQM6RALdHPwpAnMg04yHU4h+5IVJKwyf/XWhD8m/+kzA==}
     hasBin: true
 
-  '@barpraza/testing@0.5.10':
-    resolution: {integrity: sha512-Ek61yiXGNoDk1qfnEpoUSAK8AxG5bYUiPkzjR8fmTc0M8jrJCtS2Cjid5MCaol2b71hyUm0GUfODI5IG7MrG2g==}
+  '@barpraza/testing@0.5.11':
+    resolution: {integrity: sha512-S1sewQO/TdmqGx6FmmGO22sk7F3T73OO9ZQDQUmbQn0RgBsiWf2GPjH17ZlbtmOOzj8wE2w3riXM76jOuxq/Jw==}
 
   '@bcoe/v8-coverage@1.0.2':
     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
@@ -2487,7 +2487,7 @@ snapshots:
 
   '@balena/dockerignore@1.0.2': {}
 
-  '@barpraza/contracts@0.13.2':
+  '@barpraza/contracts@0.14.0':
     dependencies:
       zod: 4.6.7
 
@@ -2523,9 +2523,9 @@ snapshots:
       - '@types/node'
       - supports-color
 
-  '@barpraza/testing@0.5.10(@types/node@26.6.6)(bare-buffer@3.7.3)':
+  '@barpraza/testing@0.5.11(@types/node@26.6.6)(bare-buffer@3.7.3)':
     dependencies:
-      '@barpraza/contracts': 0.13.2
+      '@barpraza/contracts': 0.14.0
       '@barpraza/service-kit': 0.11.1(@types/node@26.6.6)
       '@testcontainers/mysql': 12.2.2(bare-buffer@3.7.3)
       '@testcontainers/rabbitmq': 12.2.2(bare-buffer@3.7.3)
