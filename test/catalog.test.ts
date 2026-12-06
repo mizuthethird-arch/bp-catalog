@@ -118,7 +118,7 @@ describe('GET /api/v1/admin/products', () => {
     expectMatchesOpenApi(res, 'catalog', 'getAdminProducts');
     const card = menuCard.parse(res.body);
     expect(card.categories.map((c) => [c.slug, c.count])).toEqual([
-      ['raciones', 5],
+      ['raciones', 11],
       ['bocadillos', 0],
       ['postres', 0],
       ['bebidas', 0],

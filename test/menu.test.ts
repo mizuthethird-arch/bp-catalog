@@ -52,7 +52,7 @@ describe('GET /api/v1/menu', () => {
     const res = await menu('?locale=gl');
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'getMenu');
-    const [croquetas] = itemsOf(res.body, 'raciones').filter((item) => item.name === 'Croquetas de jamón');
+    const [croquetas] = itemsOf(res.body, 'raciones').filter((item) => item.name === 'Croquetas de xamón');
     expect(croquetas?.allergens.map((allergen) => allergen.name)).toEqual(['Cereais con glute', 'Ovos', 'Leite']);
   });
 
