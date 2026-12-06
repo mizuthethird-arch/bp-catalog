@@ -122,7 +122,7 @@ async function seedDish(pool: DbPool, venueId: string, categoryId: string, sort:
     dish.name,
   ]);
   if (found.length > 0) {
-    await upsertGalician(pool, String(found[0]['id']), dish.gl);
+    await upsertGalician(pool, String(found[0]?.['id']), dish.gl);
     return;
   }
   const id = randomUUID();
