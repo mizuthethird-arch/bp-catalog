@@ -102,6 +102,23 @@ describe('PATCH /api/v1/categories/{id}', () => {
     expectMatchesOpenApi(res, 'catalog', 'patchCategoriesById');
   });
 
+  it('refuses every write without a staff session, before it reads the body', async () => {
+    const id = await idOf(h, 'Pulpo á feira');
+    const writes = [
+      ['post', '/api/v1/categories', { name: 'Nueva' }],
+      ['post', '/api/v1/products', { category: 'postres', name: 'Flan' }],
+      ['patch', `/api/v1/products/${id}`, { name: 'Pulpo' }],
+      ['put', `/api/v1/products/${id}/variants`, { variants: [{ name: 'Ración', price_cents: 900 }] }],
+      ['put', `/api/v1/products/${id}/allergens`, { allergens: [] }],
+      ['put', `/api/v1/products/${id}/pairings`, { product_ids: [] }],
+      ['post', `/api/v1/products/${id}/archive`, {}],
+    ] as const;
+    for (const [method, url, body] of writes) {
+      const res = await send(h, method, url, { anonymous: true, body, csrf: false });
+      expect(res.status).toBe(401);
+    }
+  });
+
   it('answers 404 for an unknown category', async () => {
     const res = await send(h, 'patch', '/api/v1/categories/nope', { body: { name: 'X' } });
     expect(res.status).toBe(404);
