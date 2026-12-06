@@ -17,6 +17,13 @@ export function registerMenuRoutes(app: Express, { services, venueId }: Pick<Rou
     res.json(await services.menu.read(venueId, parsed.data.locale, parsed.data.exclude_allergens));
   });
 
+  app.get('/api/v1/menu/today', async (req, res) => {
+    const parsed = menuQuerySchema.safeParse(req.query);
+    if (!parsed.success) return refuseInvalid(res);
+    res.setHeader('Cache-Control', PUBLIC_CACHE);
+    res.json(await services.menu.readToday(venueId, parsed.data.locale));
+  });
+
   app.get('/api/v1/products/:id', async (req, res) => {
     res.setHeader('Cache-Control', PUBLIC_CACHE);
     respond(res, await services.menu.readDish(venueId, String(req.params['id']), 'es'));

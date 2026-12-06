@@ -55,7 +55,7 @@ describe('migrations', () => {
       (await db.pool.query<RowDataPacket[]>('SHOW TABLES'))[0].map((row) => String(Object.values(row)[0]));
     const catalog = ['categories', 'products', 'product_variants', 'allergens', 'product_allergens'];
     expect(await names()).toEqual(expect.arrayContaining(catalog));
-    await migrateDown(db.pool, 3, 'migrations');
+    await migrateDown(db.pool, 4, 'migrations');
     for (const table of catalog) expect(await names()).not.toContain(table);
     await runMigrations(db.pool, 'migrations');
   });
@@ -63,7 +63,15 @@ describe('migrations', () => {
   it('creates the price history, the pairings and one variant name per dish', async () => {
     await runMigrations(db.pool, 'migrations');
     const names = (await db.pool.query<RowDataPacket[]>('SHOW TABLES'))[0].map((row) => String(Object.values(row)[0]));
-    expect(names).toEqual(expect.arrayContaining(['price_history', 'product_pairings']));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'price_history',
+        'product_pairings',
+        'product_media',
+        'product_translations',
+        'daily_features',
+      ]),
+    );
     const [indexes] = await db.pool.query<RowDataPacket[]>('SHOW INDEX FROM product_variants WHERE Key_name = ?', [
       'uq_variants_name',
     ]);
@@ -72,7 +80,7 @@ describe('migrations', () => {
 
   it('gives the same schema after up, down and up', async () => {
     const first = await schema();
-    await migrateDown(db.pool, 5, 'migrations');
+    await migrateDown(db.pool, 6, 'migrations');
     expect(await schema()).toEqual([]);
     await runMigrations(db.pool, 'migrations');
     expect(await schema()).toEqual(first);

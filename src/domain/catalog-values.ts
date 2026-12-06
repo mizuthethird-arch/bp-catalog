@@ -26,6 +26,11 @@ export type Channel = (typeof CHANNELS)[number];
 /** The channels whose guests see the dish on the public menu. */
 export const PUBLIC_CHANNELS: readonly Channel[] = ['all', 'app'];
 
-export const LOCALES = ['es', 'gl'] as const;
+/** The languages a dish name can be saved in besides the Spanish name, which is the dish name itself. */
+export const TRANSLATED_LOCALES = ['gl', 'en', 'pt'] as const;
+
+export type TranslatedLocale = (typeof TRANSLATED_LOCALES)[number];
+
+export const LOCALES = ['es', ...TRANSLATED_LOCALES] as const;
 
 export type Locale = (typeof LOCALES)[number];
