@@ -119,9 +119,9 @@ describe('GET /api/v1/admin/products', () => {
     const card = menuCard.parse(res.body);
     expect(card.categories.map((c) => [c.slug, c.count])).toEqual([
       ['raciones', 11],
-      ['bocadillos', 0],
-      ['postres', 0],
-      ['bebidas', 0],
+      ['bocadillos', 5],
+      ['postres', 4],
+      ['bebidas', 6],
     ]);
     expect(card.items[0]).toMatchObject({ name: 'Pulpo á feira', prices_cents: [1100, 1900], allergens: ['moluscos'] });
     expect(res.body.items[0]).toMatchObject({ stock_level: null, may_contain: [], channel_visibility: ['app', 'bar'] });
