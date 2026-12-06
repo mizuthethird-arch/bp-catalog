@@ -68,7 +68,7 @@ jobs:
               echo "Integrity mismatch for ${pkg}: lockfile has ${expected}, release has ${actual}"
               exit 1
             fi
-            npm publish "$tgz" --@barpraza:registry="$REGISTRY_URL"
+            npm publish "$tgz" --tag pinned --@barpraza:registry="$REGISTRY_URL"
           done < /tmp/pkgs/list.txt
 
       - name: Log in to GitHub Container Registry
