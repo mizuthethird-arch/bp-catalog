@@ -1,7 +1,9 @@
 import type { DbPool } from '@barpraza/service-kit';
 import type { Channel, AllergenCode } from '../domain/catalog-values.js';
-import { findProduct, listAllergens, listVariants } from '../infrastructure/catalog-writes.repository.js';
-import { listTranslations, type Translations } from '../infrastructure/translations.repository.js';
+import { findProduct, listAllergens, listVariantsWithId } from '../infrastructure/catalog-writes.repository.js';
+import { listPhotoFolders } from '../infrastructure/media.repository.js';
+import { listTranslations, type TranslationsByLocale } from '../infrastructure/translations.repository.js';
+import { largeKey, mediaUrl, thumbKey } from '../domain/photo.js';
 import { notFound, ok, type Outcome } from './outcome.js';
 
 export interface ProductDetail {
@@ -12,9 +14,10 @@ export interface ProductDetail {
   badge: string | null;
   channel: Channel;
   allergens_confirmed: boolean;
-  variants: { name: string; price_cents: number }[];
+  photo: { url: string; thumb_url: string } | null;
+  variants: { id: string; name: string; price_cents: number; translations: TranslationsByLocale }[];
   allergens: { code: AllergenCode; may_contain: boolean }[];
-  translations: Translations;
+  translations: TranslationsByLocale;
 }
 
 export interface ProductDetailReader {
@@ -29,11 +32,18 @@ export function createProductDetailReader(deps: { pool: DbPool }): ProductDetail
     async read(venueId, id) {
       const product = await findProduct(pool, venueId, id);
       if (product === null) return notFound();
-      const [variants, allergens, translations] = await Promise.all([
-        listVariants(pool, id),
+      const variants = await listVariantsWithId(pool, id);
+      const [allergens, translations, variantTexts, photos] = await Promise.all([
         listAllergens(pool, id),
-        listTranslations(pool, id),
+        listTranslations(pool, 'product', [id]),
+        listTranslations(
+          pool,
+          'variant',
+          variants.map((row) => row.id),
+        ),
+        listPhotoFolders(pool, [id]),
       ]);
+      const folder = photos.get(id);
       return ok({
         id: product.id,
         category: product.category,
@@ -42,9 +52,15 @@ export function createProductDetailReader(deps: { pool: DbPool }): ProductDetail
         badge: product.badge,
         channel: product.channel,
         allergens_confirmed: product.allergensConfirmed,
-        variants: variants.map((row) => ({ name: row.name, price_cents: row.price_cents })),
+        photo: folder === undefined ? null : { url: mediaUrl(largeKey(folder)), thumb_url: mediaUrl(thumbKey(folder)) },
+        variants: variants.map((row) => ({
+          id: row.id,
+          name: row.name,
+          price_cents: row.price_cents,
+          translations: variantTexts.get(row.id) as TranslationsByLocale,
+        })),
         allergens: allergens.map((row) => ({ code: row.code, may_contain: row.may_contain })),
-        translations,
+        translations: translations.get(id) as TranslationsByLocale,
       });
     },
   };

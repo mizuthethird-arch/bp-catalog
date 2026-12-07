@@ -14,6 +14,8 @@ afterAll(async () => {
   await h.stop();
 });
 
+const noTexts = () => ({ gl: { name: null }, en: { name: null }, pt: { name: null } });
+
 const detail = (id: string, options = {}) => send(h, 'get', `/api/v1/admin/products/${id}`, options);
 
 describe('GET /api/v1/admin/products/{id}', () => {
@@ -30,23 +32,33 @@ describe('GET /api/v1/admin/products/{id}', () => {
       badge: null,
       channel: 'all',
       allergens_confirmed: true,
+      photo: null,
       variants: [
-        { name: 'Media', price_cents: 1100 },
-        { name: 'Entera', price_cents: 1900 },
+        { id: expect.any(String), name: 'Media', price_cents: 1100, translations: noTexts() },
+        { id: expect.any(String), name: 'Entera', price_cents: 1900, translations: noTexts() },
       ],
       allergens: [{ code: 'moluscos', may_contain: false }],
-      translations: { gl: 'Polbo á feira', en: null, pt: null },
+      translations: {
+        gl: { name: 'Polbo á feira', description: null },
+        en: { name: null, description: null },
+        pt: { name: null, description: null },
+      },
     });
   });
 
   it('shows the translations and the description that were saved', async () => {
     const id = await idOf(h, 'Pulpo á feira');
-    await send(h, 'put', `/api/v1/translations/products/${id}`, {
-      body: { translations: { gl: 'Polbo', en: 'Octopus' } },
+    await send(h, 'put', `/api/v1/translations/product/${id}`, {
+      body: { locale: 'gl', fields: { name: 'Polbo', description: 'Con pementón' } },
     });
+    await send(h, 'put', `/api/v1/translations/product/${id}`, { body: { locale: 'en', fields: { name: 'Octopus' } } });
     await send(h, 'patch', `/api/v1/products/${id}`, { body: { description: 'Con pimentón' } });
     const res = await detail(id);
-    expect(res.body.translations).toEqual({ gl: 'Polbo', en: 'Octopus', pt: null });
+    expect(res.body.translations).toEqual({
+      gl: { name: 'Polbo', description: 'Con pementón' },
+      en: { name: 'Octopus', description: null },
+      pt: { name: null, description: null },
+    });
     expect(res.body.description).toBe('Con pimentón');
   });
 

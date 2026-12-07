@@ -11,11 +11,14 @@ import type { Express } from 'express';
 import type { RowDataPacket } from 'mysql2';
 import request from 'supertest';
 import { buildApp } from '../../src/app.js';
+import { createSharpResizer } from '../../src/adapters/images/sharp.js';
 import { createCatalogServices } from '../../src/application/services.js';
 import { seedDemoMenu } from '../../src/infrastructure/demo-menu.js';
+import { createMemoryLock, createMemoryStorage, type MemoryStorage } from './memory-storage.js';
 
 export const ORIGIN = 'https://bp.localhost';
 export const CSRF_TOKEN = 't';
+const START = '2026-12-07T12:00:00Z';
 export const WRITE_PERMISSION = 'catalog.manage';
 
 const broker = { channel: () => Promise.resolve({ close: () => Promise.resolve() }) } as unknown as Broker;
@@ -23,6 +26,8 @@ const broker = { channel: () => Promise.resolve({ close: () => Promise.resolve()
 export interface Harness {
   app: Express;
   db: TestDatabase;
+  storage: MemoryStorage;
+  clock: { now: Date };
   jwks: TestJwks;
   reset(): Promise<void>;
   stop(): Promise<void>;
@@ -40,12 +45,21 @@ export async function startHarness(): Promise<Harness> {
   const mysql: MysqlHandle = await startMysql();
   const db = await mysql.createDatabase({ migrationsDir: 'migrations' });
   const jwks = await startTestJwks();
+  const storage = createMemoryStorage();
+  const jobLock = createMemoryLock();
+  const clock = { now: new Date(START) };
   const app = buildApp({
     serviceName: 'bp-catalog',
     pool: db.pool,
     logger: createLogger('silent'),
     broker,
-    services: createCatalogServices({ pool: db.pool }),
+    services: createCatalogServices({
+      pool: db.pool,
+      storage,
+      resizer: createSharpResizer(),
+      now: () => clock.now,
+    }),
+    jobLock,
     venueId: BAR_PRAZA_VENUE_ID,
     auth: createAuth({ jwksUrl: `${jwks.url}/jwks`, issuer: jwks.issuer }),
     csrf: { allowedOrigins: [ORIGIN], cookieName: 'bp_csrf' },
@@ -54,12 +68,18 @@ export async function startHarness(): Promise<Harness> {
   return {
     app,
     db,
+    storage,
+    clock,
     jwks,
     async reset() {
+      clock.now = new Date(START);
+      jobLock.clear();
+      storage.files.clear();
+      storage.signed.length = 0;
       for (const table of [
         'daily_features',
         'product_media',
-        'product_translations',
+        'translations',
         'price_history',
         'product_pairings',
         'product_allergens',
@@ -98,42 +118,6 @@ export async function send(
   }
   if (method === 'get') return req;
   return req.send(options.body === undefined ? {} : (options.body as object));
-}
-
-/** Uploads a raw image as a signed-in staff member, or anonymously with options.anonymous. */
-export async function sendImage(
-  harness: Harness,
-  url: string,
-  image: Buffer,
-  contentType: string,
-  options: SendOptions = {},
-) {
-  const req = request(harness.app).post(url).set('content-type', contentType);
-  if (!options.anonymous) {
-    const access = await harness.jwks.signStaffToken({ role: 'owner', perms: options.perms ?? [WRITE_PERMISSION] });
-    req.set('Cookie', `bp_staff=${access}; bp_csrf=${CSRF_TOKEN}`);
-  }
-  if (options.csrf !== false) req.set('Origin', ORIGIN).set('X-CSRF-Token', CSRF_TOKEN);
-  return req.send(image);
-}
-
-/** Reads a photo as raw bytes, so the test can compare them with what was uploaded. */
-export function download(harness: Harness, url: string): Promise<{ status: number; type: string; bytes: Buffer }> {
-  return new Promise((resolve, reject) => {
-    request(harness.app)
-      .get(url)
-      .buffer(true)
-      .parse((res, done) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
-        res.on('end', () => done(null, Buffer.concat(chunks)));
-        res.on('error', done);
-      })
-      .end((error, res) => {
-        if (error) return reject(error);
-        resolve({ status: res.status, type: String(res.headers['content-type'] ?? ''), bytes: res.body as Buffer });
-      });
-  });
 }
 
 export async function idOf(harness: Harness, name: string): Promise<string> {

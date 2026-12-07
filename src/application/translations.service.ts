@@ -1,50 +1,83 @@
 import { withTransaction, type DbPool } from '@barpraza/service-kit';
-import type { TranslatedLocale } from '../domain/catalog-values.js';
-import { lockProduct } from '../infrastructure/catalog-writes.repository.js';
-import { listTranslations, upsertTranslation, type Translations } from '../infrastructure/translations.repository.js';
+import {
+  TRANSLATABLE_FIELDS,
+  TRANSLATION_LIMITS,
+  type TranslatedLocale,
+  type TranslationEntity,
+  type TranslationField,
+} from '../domain/catalog-values.js';
+import {
+  deleteTranslation,
+  findDishOf,
+  listTranslations,
+  lockTranslatable,
+  saveTranslation,
+  type TranslationsByLocale,
+} from '../infrastructure/translations.repository.js';
 import type { Actor } from './catalog.service.js';
 import { recordChange } from './journal.js';
-import { notFound, ok, type Outcome } from './outcome.js';
+import { invalid, notFound, ok, type Outcome } from './outcome.js';
 
-export type TranslationsInput = { [K in TranslatedLocale]?: string | undefined };
+export type TranslationInput = Partial<Record<TranslationField, string | undefined>>;
 
 export interface TranslationsView {
   id: string;
-  translations: Translations;
+  entity: TranslationEntity;
+  translations: TranslationsByLocale;
 }
 
 export interface TranslationsService {
-  set(actor: Actor, productId: string, input: TranslationsInput): Promise<Outcome<TranslationsView>>;
+  /** Saves, changes or, for an empty text, deletes the texts of one locale. A field that is not sent keeps its text. */
+  set(
+    actor: Actor,
+    entity: TranslationEntity,
+    id: string,
+    locale: TranslatedLocale,
+    fields: TranslationInput,
+  ): Promise<Outcome<TranslationsView>>;
 }
 
-const LOCALES: TranslatedLocale[] = ['gl', 'en', 'pt'];
+const NOT_TRANSLATABLE = 'That field cannot be translated for this entity';
+const TOO_LONG = 'The text is longer than the field allows';
 
-/** Saves the gl, en and pt names of a dish. A locale that is not sent keeps its name. */
+const flatten = (translations: TranslationsByLocale): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(translations).flatMap(([locale, fields]) =>
+      Object.entries(fields).map(([field, value]) => [`${locale}.${field}`, value ?? '']),
+    ),
+  );
+
+/** Stores the gl, en and pt texts of categories, dishes, variants and daily features. */
 export function createTranslationsService(deps: { pool: DbPool }): TranslationsService {
   const { pool } = deps;
 
   return {
-    set(actor, productId, input) {
+    set(actor, entity, id, locale, fields) {
+      const allowed: readonly string[] = TRANSLATABLE_FIELDS[entity];
+      const entries = Object.entries(fields) as [TranslationField, string][];
+      if (entries.some(([field]) => !allowed.includes(field))) return Promise.resolve(invalid(NOT_TRANSLATABLE));
+      if (entries.some(([field, value]) => value.length > Number(TRANSLATION_LIMITS[entity][field]))) {
+        return Promise.resolve(invalid(TOO_LONG));
+      }
       return withTransaction(pool, async (tx) => {
-        if ((await lockProduct(tx, actor.venueId, productId)) === null) return notFound();
-        const before = await listTranslations(tx, productId);
-        for (const locale of LOCALES) {
-          const name = input[locale];
-          if (name !== undefined) await upsertTranslation(tx, productId, locale, name);
+        if (!(await lockTranslatable(tx, actor.venueId, entity, id))) return notFound();
+        const before = (await listTranslations(tx, entity, [id])).get(id) as TranslationsByLocale;
+        for (const [field, value] of entries) {
+          if (value === '') await deleteTranslation(tx, entity, id, locale, field);
+          else await saveTranslation(tx, entity, id, locale, field, value);
         }
-        const after = await listTranslations(tx, productId);
+        const after = (await listTranslations(tx, entity, [id])).get(id) as TranslationsByLocale;
+        const productId = await findDishOf(tx, entity, id);
         await recordChange(tx, actor, {
           action: 'catalog.translations_changed',
-          entity: 'product',
-          entityId: productId,
-          before: textOf(before),
-          after: textOf(after),
+          entity,
+          entityId: id,
+          ...(productId === undefined ? {} : { productId }),
+          before: flatten(before),
+          after: flatten(after),
         });
-        return ok({ id: productId, translations: after });
+        return ok({ id, entity, translations: after });
       });
     },
   };
 }
-
-const textOf = (translations: Translations): Record<string, string> =>
-  Object.fromEntries(LOCALES.map((locale) => [locale, translations[locale] ?? '']));

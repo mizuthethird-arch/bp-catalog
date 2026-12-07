@@ -19,6 +19,7 @@ export interface ProductRow {
   channel: string;
   isAvailable: boolean;
   soldOutReason: string | null;
+  allergensConfirmed: boolean;
 }
 
 export interface Availability {
@@ -47,7 +48,8 @@ export async function listCategories(db: Db, venueId: string): Promise<Category[
 /** The dishes that are not archived, of one category when its slug is given. */
 export async function listProducts(db: Db, venueId: string, category?: string): Promise<ProductRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT p.id, p.name, c.slug, p.badge, p.channel_visibility, p.is_available, p.sold_out_reason
+    `SELECT p.id, p.name, c.slug, p.badge, p.channel_visibility, p.is_available, p.sold_out_reason,
+           p.allergens_confirmed_at IS NOT NULL AS allergens_confirmed
        FROM products p JOIN categories c ON c.id = p.category_id
       WHERE p.venue_id = ? AND p.archived_at IS NULL AND c.is_active = 1 AND (? IS NULL OR c.slug = ?)
       ORDER BY c.sort, p.sort, p.name LIMIT 200`,
@@ -61,6 +63,7 @@ export async function listProducts(db: Db, venueId: string, category?: string): 
     channel: String(row['channel_visibility']),
     isAvailable: row['is_available'] === 1,
     soldOutReason: row['sold_out_reason'],
+    allergensConfirmed: row['allergens_confirmed'] === 1,
   }));
 }
 

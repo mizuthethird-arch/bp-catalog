@@ -8,6 +8,9 @@ import {
   listenForShutdown,
 } from '@barpraza/service-kit';
 import { Redis } from 'ioredis';
+import { createS3Storage } from './adapters/storage/s3.js';
+import { createSharpResizer } from './adapters/images/sharp.js';
+import { createValkeyLock } from './adapters/lock/valkey.js';
 import { buildApp } from './app.js';
 import { createCatalogServices } from './application/services.js';
 import { loadCatalogConfig } from './config.js';
@@ -26,7 +29,19 @@ const app = buildApp({
   pool,
   logger,
   broker,
-  services: createCatalogServices({ pool }),
+  services: createCatalogServices({
+    pool,
+    storage: createS3Storage({
+      endpoint: config.S3_ENDPOINT,
+      publicEndpoint: config.S3_PUBLIC_ENDPOINT,
+      bucket: config.S3_BUCKET,
+      accessKeyId: config.S3_ACCESS_KEY_ID,
+      secretAccessKey: config.S3_SECRET_ACCESS_KEY,
+    }),
+    resizer: createSharpResizer(),
+    now: () => new Date(),
+  }),
+  jobLock: createValkeyLock(valkey),
   venueId: config.VENUE_ID,
   auth: createAuth({
     jwksUrl: config.JWKS_URL,

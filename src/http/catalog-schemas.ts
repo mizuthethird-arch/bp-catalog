@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { ALLERGEN_CODES, CHANNELS, LOCALES } from '../domain/catalog-values.js';
+import { isBusinessDate } from '../domain/business-day.js';
+import {
+  ALLERGEN_CODES,
+  CHANNELS,
+  DAILY_KINDS,
+  LOCALES,
+  MAX_DAILY_PER_KIND,
+  TRANSLATED_LOCALES,
+  TRANSLATION_ENTITIES,
+} from '../domain/catalog-values.js';
+import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../domain/photo.js';
 
 const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
 const categoryName = z.string().trim().min(1).max(40);
@@ -11,6 +21,7 @@ const description = z.string().trim().max(500).nullable();
 const badge = z.string().trim().min(1).max(20).nullable();
 const channel = z.enum(CHANNELS);
 
+const businessDate = z.string().refine(isBusinessDate);
 const hasAnyField = (value: object): boolean => Object.keys(value).length > 0;
 const allDifferent = <T>(items: T[], keyOf: (item: T) => string): boolean =>
   new Set(items.map(keyOf)).size === items.length;
@@ -92,24 +103,40 @@ export const menuQuerySchema = z.strictObject({
   exclude_allergens: allergenCodes.default([]),
 });
 
+export const todayQuerySchema = z.strictObject({
+  locale: z.enum(LOCALES).default('es'),
+  date: businessDate.optional(),
+});
+
 export const translationsSchema = z.strictObject({
-  translations: z
+  locale: z.enum(TRANSLATED_LOCALES),
+  fields: z
     .strictObject({
-      gl: dishName.optional(),
-      en: dishName.optional(),
-      pt: dishName.optional(),
+      name: z.string().trim().max(80).optional(),
+      description: z.string().trim().max(500).optional(),
+      note: z.string().trim().max(120).optional(),
     })
     .refine(hasAnyField),
 });
 
-export const translationsParamsSchema = z.object({ entity: z.literal('products') });
+export const translationsParamsSchema = z.object({ entity: z.enum(TRANSLATION_ENTITIES) });
 
-export const dailyFeaturesSchema = z
-  .strictObject({
-    plato_del_dia: productId.nullable(),
-    specials: z.array(productId).max(6),
-  })
-  .refine((value) => {
-    const ids = value.plato_del_dia === null ? value.specials : [value.plato_del_dia, ...value.specials];
-    return allDifferent(ids, (id) => id);
-  });
+export const dailyFeaturesSchema = z.strictObject({
+  date: businessDate.optional(),
+  items: z
+    .array(
+      z.strictObject({
+        kind: z.enum(DAILY_KINDS),
+        product_id: productId,
+        note: z.string().trim().max(120).nullable().optional(),
+      }),
+    )
+    .max(1 + 2 * MAX_DAILY_PER_KIND),
+});
+
+export const dailyDateQuerySchema = z.strictObject({ date: businessDate.optional() });
+
+export const mediaRequestSchema = z.strictObject({
+  content_type: z.enum(PHOTO_TYPES),
+  bytes: z.int().min(1).max(MAX_PHOTO_BYTES),
+});

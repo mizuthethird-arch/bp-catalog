@@ -1,0 +1,71 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createS3Storage } from '../src/adapters/storage/s3.js';
+import { createValkeyLock } from '../src/adapters/lock/valkey.js';
+import { startFakeS3, type FakeS3 } from './support/fake-s3.js';
+import { createMemoryStorage } from './support/memory-storage.js';
+import { storageContract } from './support/storage-contract.js';
+
+const putTo = async (url: string, bytes: Buffer, type: string): Promise<number> =>
+  (await fetch(url, { method: 'PUT', headers: { 'content-type': type }, body: bytes })).status;
+
+storageContract('memory bucket', () => {
+  const storage = createMemoryStorage();
+  return {
+    storage,
+    async upload(url, bytes) {
+      storage.files.set(decodeURIComponent(new URL(url).pathname.replace('/bp-media/', '')), bytes);
+      return 200;
+    },
+  };
+});
+
+describe('S3 storage on a fake S3 server', () => {
+  let fake: FakeS3;
+  beforeAll(async () => {
+    fake = await startFakeS3('bp-media');
+  });
+  afterAll(async () => {
+    await fake.stop();
+  });
+
+  const settings = () => ({
+    endpoint: fake.url,
+    publicEndpoint: fake.url,
+    bucket: 'bp-media',
+    accessKeyId: 'bp-catalog',
+    secretAccessKey: 'secret',
+  });
+
+  storageContract('S3 adapter on a fake server', () => ({ storage: createS3Storage(settings()), upload: putTo }));
+
+  it('signs the upload for the public address, for 10 minutes, with the content type', async () => {
+    const storage = createS3Storage({ ...settings(), publicEndpoint: 'https://media.bp.localhost' });
+    const url = new URL(await storage.signUpload('products/p/m/original', 'image/jpeg', 1234, 600));
+    expect(url.origin).toBe('https://media.bp.localhost');
+    expect(url.pathname).toBe('/bp-media/products/p/m/original');
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('600');
+    expect(url.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/);
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toContain('content-type');
+  });
+
+  it('passes on an error that is not a missing file', async () => {
+    const broken = createS3Storage({ ...settings(), endpoint: 'http://127.0.0.1:1' });
+    await expect(broken.read('products/p/m/original')).rejects.toThrow();
+  });
+});
+
+describe('Valkey job lock', () => {
+  it('is given when SET NX answers OK and refused when the key is taken', async () => {
+    const calls: unknown[][] = [];
+    const answers = ['OK', null];
+    const lock = createValkeyLock({
+      set: ((...args: unknown[]) => {
+        calls.push(args);
+        return Promise.resolve(answers.shift());
+      }) as never,
+    });
+    expect(await lock.acquire('job', 3600)).toBe(true);
+    expect(await lock.acquire('job', 3600)).toBe(false);
+    expect(calls[0]).toEqual(['job', '1', 'EX', 3600, 'NX']);
+  });
+});

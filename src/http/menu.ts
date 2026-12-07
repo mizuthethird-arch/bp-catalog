@@ -1,9 +1,10 @@
 import type { Express } from 'express';
-import { menuQuerySchema } from './catalog-schemas.js';
+import { menuQuerySchema, todayQuerySchema } from './catalog-schemas.js';
 import type { RouteDeps } from './deps.js';
 import { refuseInvalid, respond } from './respond.js';
 
 const PUBLIC_CACHE = 'public, max-age=60';
+const ALLERGENS_CACHE = 'public, max-age=3600';
 
 /**
  * Registers the public carta and the dish detail. No session is needed. Express sets the ETag from the body,
@@ -18,10 +19,15 @@ export function registerMenuRoutes(app: Express, { services, venueId }: Pick<Rou
   });
 
   app.get('/api/v1/menu/today', async (req, res) => {
-    const parsed = menuQuerySchema.safeParse(req.query);
+    const parsed = todayQuerySchema.safeParse(req.query);
     if (!parsed.success) return refuseInvalid(res);
     res.setHeader('Cache-Control', PUBLIC_CACHE);
-    res.json(await services.menu.readToday(venueId, parsed.data.locale));
+    res.json(await services.menu.readToday(venueId, parsed.data.locale, parsed.data.date));
+  });
+
+  app.get('/api/v1/allergens', async (_req, res) => {
+    res.setHeader('Cache-Control', ALLERGENS_CACHE);
+    res.json(await services.menu.allergens());
   });
 
   app.get('/api/v1/products/:id', async (req, res) => {

@@ -1,5 +1,11 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import { PUBLIC_CHANNELS, type AllergenCode, type Channel, type Locale } from '../domain/catalog-values.js';
+import {
+  ALLERGEN_CODES,
+  PUBLIC_CHANNELS,
+  type AllergenCode,
+  type Channel,
+  type Locale,
+} from '../domain/catalog-values.js';
 import type { Db } from './catalog.repository.js';
 
 export interface MenuCategoryRow {
@@ -16,7 +22,7 @@ export interface MenuDishRow {
   badge: string | null;
   isAvailable: boolean;
   soldOutReason: string | null;
-  photoId: string | null;
+  photoFolder: string | null;
 }
 
 export interface MenuAllergenRow {
@@ -46,10 +52,10 @@ export async function listMenuDishes(
   channels: readonly Channel[] = PUBLIC_CHANNELS,
 ): Promise<MenuDishRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT p.id, p.category_id, p.name, p.description, p.badge, p.is_available, p.sold_out_reason, m.id AS photo_id
+    `SELECT p.id, p.category_id, p.name, p.description, p.badge, p.is_available, p.sold_out_reason, m.storage_key AS photo_folder
        FROM products p
        JOIN categories c ON c.id = p.category_id
-       LEFT JOIN product_media m ON m.product_id = p.id
+       LEFT JOIN product_media m ON m.product_id = p.id AND m.status = 'ready'
       WHERE p.venue_id = ? AND p.archived_at IS NULL AND c.is_active = 1 AND p.channel_visibility IN (?)
       ORDER BY c.sort, p.sort, p.name`,
     [venueId, [...channels]],
@@ -62,7 +68,7 @@ export async function listMenuDishes(
     badge: row['badge'] === null ? null : String(row['badge']),
     isAvailable: row['is_available'] === 1,
     soldOutReason: row['sold_out_reason'] === null ? null : String(row['sold_out_reason']),
-    photoId: row['photo_id'] === null ? null : String(row['photo_id']),
+    photoFolder: row['photo_folder'] === null ? null : String(row['photo_folder']),
   }));
 }
 
@@ -83,6 +89,37 @@ export async function listMenuAllergens(db: Db, venueId: string, locale: Locale)
     name: String(locale === 'gl' ? row['name_gl'] : row['name_es']),
     mayContain: row['may_contain'] === 1,
   }));
+}
+
+export interface MenuVariantRow {
+  id: string;
+  productId: string;
+  name: string;
+  priceCents: number;
+}
+
+/** The sizes and prices of every dish of the venue, smallest first. */
+export async function listMenuVariants(db: Db, venueId: string): Promise<MenuVariantRow[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT v.id, v.product_id, v.name, v.price_cents FROM product_variants v JOIN products p ON p.id = v.product_id
+      WHERE p.venue_id = ? ORDER BY v.sort, v.price_cents`,
+    [venueId],
+  );
+  return rows.map((row) => ({
+    id: String(row['id']),
+    productId: String(row['product_id']),
+    name: String(row['name']),
+    priceCents: Number(row['price_cents']),
+  }));
+}
+
+/** The 14 allergens with their Spanish and Galician names, in the order of the regulation. */
+export async function listAllergenNames(db: Db): Promise<{ code: AllergenCode; name_es: string; name_gl: string }[]> {
+  const [rows] = await db.query<RowDataPacket[]>('SELECT code, name_es, name_gl FROM allergens');
+  return ALLERGEN_CODES.map((code) => {
+    const row = rows.find((item) => item['code'] === code) as RowDataPacket;
+    return { code, name_es: String(row['name_es']), name_gl: String(row['name_gl']) };
+  });
 }
 
 export async function listMenuPairings(db: Db, venueId: string): Promise<PairingRow[]> {
