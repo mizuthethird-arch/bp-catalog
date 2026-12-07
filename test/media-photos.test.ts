@@ -58,7 +58,7 @@ describe('POST /api/v1/products/{id}/media', () => {
   it.each([
     { content_type: 'image/gif', bytes: 10 },
     { content_type: 'image/jpeg', bytes: 0 },
-    { content_type: 'image/jpeg', bytes: 5 * 1024 * 1024 + 1 },
+    { content_type: 'image/jpeg', bytes: 8 * 1024 * 1024 + 1 },
     { content_type: 'image/jpeg', bytes: 1.5 },
     { content_type: 'image/jpeg' },
     { content_type: 'image/jpeg', bytes: 10, extra: true },
@@ -192,11 +192,11 @@ describe('POST /api/v1/products/{id}/media/{mediaId}/confirm', () => {
     expect(rows).toHaveLength(0);
   });
 
-  it('refuses an upload that is bigger than 5 MB even if it was asked for as a small one', async () => {
+  it('refuses an upload that is bigger than 8 MB even if it was asked for as a small one', async () => {
     const id = await idOf(h, 'Pulpo á feira');
     const ticket = await ask(id, { content_type: 'image/jpeg', bytes: 100 });
     const signed = h.storage.signed.at(-1) as (typeof h.storage.signed)[number];
-    h.storage.files.set(signed.key, Buffer.concat([await jpeg(100, 100), Buffer.alloc(5 * 1024 * 1024)]));
+    h.storage.files.set(signed.key, Buffer.concat([await jpeg(100, 100), Buffer.alloc(8 * 1024 * 1024)]));
     expect((await confirm(id, ticket.body.media_id)).status).toBe(422);
   });
 });

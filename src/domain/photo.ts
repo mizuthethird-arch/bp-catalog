@@ -3,7 +3,7 @@ export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type PhotoType = (typeof PHOTO_TYPES)[number];
 
 /** The biggest photo the owner can upload, in bytes. */
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 
 /** How long a signed upload URL works, in seconds. */
 export const UPLOAD_URL_SECONDS = 600;

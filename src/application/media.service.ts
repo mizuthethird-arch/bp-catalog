@@ -48,7 +48,7 @@ export interface MediaService {
 
 const NOT_UPLOADED = 'The photo was not uploaded';
 const NOT_AN_IMAGE = 'The photo is not an image of the type it claims';
-const TOO_BIG = 'The photo is bigger than 5 MB';
+const TOO_BIG = 'The photo is bigger than 8 MB';
 
 const viewOf = (id: string, folder: string): PhotoView => ({
   id,
