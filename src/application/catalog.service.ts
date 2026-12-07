@@ -8,6 +8,9 @@ import {
   saveAvailability,
   type Category,
 } from '../infrastructure/catalog.repository.js';
+import { largeKey, mediaUrl, thumbKey } from '../domain/photo.js';
+import { listPhotoFolders } from '../infrastructure/media.repository.js';
+import { listTranslations, type TranslationsByLocale } from '../infrastructure/translations.repository.js';
 
 export interface AdminProduct {
   id: string;
@@ -16,6 +19,8 @@ export interface AdminProduct {
   prices_cents: number[];
   allergens: string[];
   may_contain: string[];
+  allergens_confirmed: boolean;
+  photo: { url: string; thumb_url: string } | null;
   is_available: boolean;
   sold_out_reason: string | null;
   badge: string | null;
@@ -37,7 +42,10 @@ export interface AvailabilityBody {
 }
 
 export interface CatalogService {
-  products(venueId: string, category?: string): Promise<{ categories: Category[]; items: AdminProduct[] }>;
+  products(
+    venueId: string,
+    category?: string,
+  ): Promise<{ categories: (Category & { translations: TranslationsByLocale })[]; items: AdminProduct[] }>;
   /** Answers null when the venue has no such dish. */
   setAvailability(
     actor: Actor,
@@ -49,9 +57,9 @@ export interface CatalogService {
 const CHANNELS: Record<string, string[]> = { all: ['app', 'bar'], app: ['app'], bar: ['bar'] };
 
 /** The dishes of the carta and their availability. */
-export function createCatalogService(deps: { pool: DbPool; now?: () => Date }): CatalogService {
+export function createCatalogService(deps: { pool: DbPool; now: () => Date }): CatalogService {
   const { pool } = deps;
-  const now = deps.now ?? ((): Date => new Date());
+  const { now } = deps;
 
   return {
     async products(venueId, category) {
@@ -61,8 +69,20 @@ export function createCatalogService(deps: { pool: DbPool; now?: () => Date }): 
         listPrices(pool, venueId),
         listAllergens(pool, venueId),
       ]);
+      const [texts, photos] = await Promise.all([
+        listTranslations(
+          pool,
+          'category',
+          categories.map((row) => row.id),
+        ),
+        listPhotoFolders(
+          pool,
+          rows.map((row) => row.id),
+        ),
+      ]);
       const items = rows.map((row) => {
         const own = allergens.get(row.id) ?? [];
+        const folder = photos.get(row.id);
         return {
           id: row.id,
           name: row.name,
@@ -70,6 +90,9 @@ export function createCatalogService(deps: { pool: DbPool; now?: () => Date }): 
           prices_cents: prices.get(row.id) ?? [],
           allergens: own.map((item) => item.code),
           may_contain: own.filter((item) => item.mayContain).map((item) => item.code),
+          allergens_confirmed: row.allergensConfirmed,
+          photo:
+            folder === undefined ? null : { url: mediaUrl(largeKey(folder)), thumb_url: mediaUrl(thumbKey(folder)) },
           is_available: row.isAvailable,
           sold_out_reason: row.soldOutReason,
           badge: row.badge,
@@ -77,7 +100,10 @@ export function createCatalogService(deps: { pool: DbPool; now?: () => Date }): 
           stock_level: null,
         };
       });
-      return { categories, items };
+      return {
+        categories: categories.map((row) => ({ ...row, translations: texts.get(row.id) as TranslationsByLocale })),
+        items,
+      };
     },
 
     setAvailability(actor, id, change) {

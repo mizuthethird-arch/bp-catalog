@@ -110,7 +110,8 @@ const DISHES: TemplateDish[] = [
 /** Sets the Galician name of a dish, also for dishes seeded before it had one. */
 async function upsertGalician(pool: DbPool, productId: string, name: string): Promise<void> {
   await pool.query(
-    "INSERT INTO product_translations (product_id, locale, name) VALUES (?, 'gl', ?) AS new ON DUPLICATE KEY UPDATE name = new.name",
+    `INSERT INTO translations (entity, entity_id, locale, field, value) VALUES ('product', ?, 'gl', 'name', ?) AS new
+     ON DUPLICATE KEY UPDATE value = new.value`,
     [productId, name],
   );
 }

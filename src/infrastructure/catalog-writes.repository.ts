@@ -1,6 +1,7 @@
 import type { Db } from './catalog.repository.js';
 import type { RowDataPacket } from 'mysql2/promise';
 import type { AllergenCode, Channel } from '../domain/catalog-values.js';
+import { deleteTranslationsOf } from './translations.repository.js';
 
 export interface CategoryRow {
   id: string;
@@ -166,9 +167,42 @@ export async function listVariants(db: Db, productId: string): Promise<VariantRo
   return rows.map((row) => ({ name: String(row['name']), price_cents: Number(row['price_cents']) }));
 }
 
+/** The variants with their ids, in order. */
+export async function listVariantsWithId(db: Db, productId: string): Promise<(VariantRow & { id: string })[]> {
+  const [rows] = await db.query<RowDataPacket[]>(
+    'SELECT id, name, price_cents FROM product_variants WHERE product_id = ? ORDER BY sort',
+    [productId],
+  );
+  return rows.map((row) => ({
+    id: String(row['id']),
+    name: String(row['name']),
+    price_cents: Number(row['price_cents']),
+  }));
+}
+
+/**
+ * Makes the variants of the dish the given list. A variant with the same name keeps its id, so its translated name
+ * stays. A variant that is not in the list is deleted with its translations.
+ */
 export async function replaceVariants(db: Db, productId: string, variants: VariantRow[]): Promise<void> {
-  await db.query('DELETE FROM product_variants WHERE product_id = ?', [productId]);
+  const current = await listVariantsWithId(db, productId);
+  const names = new Set(variants.map((variant) => variant.name));
+  const removed = current.filter((row) => !names.has(row.name)).map((row) => row.id);
+  if (removed.length > 0) {
+    await db.query('DELETE FROM product_variants WHERE id IN (?)', [removed]);
+    await deleteTranslationsOf(db, 'variant', removed);
+  }
   for (const [sort, variant] of variants.entries()) {
+    const existing = current.find((row) => row.name === variant.name);
+    if (existing) {
+      await db.query('UPDATE product_variants SET price_cents = ?, is_default = ?, sort = ? WHERE id = ?', [
+        variant.price_cents,
+        sort === 0,
+        sort,
+        existing.id,
+      ]);
+      continue;
+    }
     await db.query(
       'INSERT INTO product_variants (id, product_id, name, price_cents, is_default, sort) VALUES (UUID(), ?, ?, ?, ?, ?)',
       [productId, variant.name, variant.price_cents, sort === 0, sort],
@@ -241,4 +275,14 @@ export async function countActiveDishes(db: Db, venueId: string, ids: string[]):
 /** Marks the allergens of a dish as saved by the owner, so it may be shown publicly. */
 export async function confirmAllergens(db: Db, productId: string, at: Date): Promise<void> {
   await db.query('UPDATE products SET allergens_confirmed_at = ? WHERE id = ?', [at, productId]);
+}
+
+/** The Spanish names of the dishes of the list, by product id. */
+export async function listProductNames(db: Db, venueId: string, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const [rows] = await db.query<RowDataPacket[]>('SELECT id, name FROM products WHERE venue_id = ? AND id IN (?)', [
+    venueId,
+    ids,
+  ]);
+  return new Map(rows.map((row) => [String(row['id']), String(row['name'])]));
 }

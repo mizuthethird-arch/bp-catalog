@@ -4,6 +4,7 @@ import type { Logger } from 'pino';
 import { registerCategoryRoutes } from './http/categories.js';
 import { registerFeatureWriteRoutes } from './http/feature-writes.js';
 import type { RouteDeps } from './http/deps.js';
+import { registerJobRoutes } from './http/jobs.js';
 import { registerMediaRoutes } from './http/media.js';
 import { registerMenuRoutes } from './http/menu.js';
 import { registerProductWriteRoutes } from './http/product-writes.js';
@@ -30,6 +31,7 @@ export function buildApp(deps: AppDeps): Express {
       registerMenuRoutes(app, deps);
       registerMediaRoutes(app, deps);
       registerFeatureWriteRoutes(app, deps);
+      registerJobRoutes(app, deps);
     },
   });
 }

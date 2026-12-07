@@ -3,8 +3,10 @@ import { createCatalogService, type CatalogService } from './catalog.service.js'
 import { createCategoryService, type CategoryService } from './category.service.js';
 import { createProductDetailReader, type ProductDetailReader } from './product-detail-read.service.js';
 import { createDailyService, type DailyService } from './daily.service.js';
+import { createDailyAdminReader, type DailyAdminReader } from './daily-admin-read.service.js';
 import { createMediaService, type MediaService } from './media.service.js';
 import { createMenuService, type MenuService } from './menu.service.js';
+import type { PhotoResizer, PhotoStorage } from './ports.js';
 import { createProductDetailsService, type ProductDetailsService } from './product-details.service.js';
 import { createProductService, type ProductService } from './product.service.js';
 import { createTranslationsService, type TranslationsService } from './translations.service.js';
@@ -18,11 +20,19 @@ export interface CatalogServices {
   media: MediaService;
   translations: TranslationsService;
   daily: DailyService;
+  dailyAdmin: DailyAdminReader;
   productDetail: ProductDetailReader;
 }
 
+export interface CatalogServiceDeps {
+  pool: DbPool;
+  storage: PhotoStorage;
+  resizer: PhotoResizer;
+  now: () => Date;
+}
+
 /** Builds every service of bp-catalog on one pool. */
-export function createCatalogServices(deps: { pool: DbPool }): CatalogServices {
+export function createCatalogServices(deps: CatalogServiceDeps): CatalogServices {
   return {
     catalog: createCatalogService(deps),
     categories: createCategoryService(deps),
@@ -32,6 +42,7 @@ export function createCatalogServices(deps: { pool: DbPool }): CatalogServices {
     media: createMediaService(deps),
     translations: createTranslationsService(deps),
     daily: createDailyService(deps),
+    dailyAdmin: createDailyAdminReader(deps),
     productDetail: createProductDetailReader(deps),
   };
 }

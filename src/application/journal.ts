@@ -4,8 +4,10 @@ import type { Actor } from './catalog.service.js';
 
 export interface Change {
   action: string;
-  entity: 'category' | 'product' | 'daily_features';
+  entity: 'category' | 'product' | 'variant' | 'daily_feature' | 'daily_features';
   entityId: string;
+  /** The dish that changes with the entity, for entities that are not a dish. Announced as product.updated. */
+  productId?: string;
   /** Values before the change, as strings, keyed by field. */
   before: Record<string, string>;
   /** Values after the change, same keys as before. */
@@ -39,7 +41,8 @@ export async function recordChange(tx: PoolConnection, actor: Actor, change: Cha
     },
     request_id: actor.requestId,
   });
-  if (change.entity === 'product') {
-    await outbox.enqueue(tx, 'product.updated', { product_id: change.entityId, fields });
+  const productId = change.entity === 'product' ? change.entityId : change.productId;
+  if (productId !== undefined) {
+    await outbox.enqueue(tx, 'product.updated', { product_id: productId, fields });
   }
 }
