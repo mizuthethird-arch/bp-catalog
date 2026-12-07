@@ -15,7 +15,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { buildApp } from '../src/app.js';
+import { createSharpResizer } from '../src/adapters/images/sharp.js';
 import { createCatalogServices } from '../src/application/services.js';
+import { createMemoryLock, createMemoryStorage } from './support/memory-storage.js';
 import { loadCatalogConfig } from '../src/config.js';
 import { seedDemoMenu } from '../src/infrastructure/demo-menu.js';
 
@@ -56,7 +58,13 @@ beforeAll(async () => {
     pool: db.pool,
     logger: createLogger('silent'),
     broker,
-    services: createCatalogServices({ pool: db.pool }),
+    services: createCatalogServices({
+      pool: db.pool,
+      storage: createMemoryStorage(),
+      resizer: createSharpResizer(),
+      now: () => new Date(),
+    }),
+    jobLock: createMemoryLock(),
     venueId: BAR_PRAZA_VENUE_ID,
     auth: createAuth({ jwksUrl: `${jwks.url}/jwks`, issuer: jwks.issuer }),
     csrf: { allowedOrigins: [ORIGIN], cookieName: 'bp_csrf' },
@@ -64,14 +72,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of [
-    'product_translations',
-    'product_allergens',
-    'product_variants',
-    'products',
-    'categories',
-    'outbox',
-  ]) {
+  for (const table of ['translations', 'product_allergens', 'product_variants', 'products', 'categories', 'outbox']) {
     await db.pool.query(`DELETE FROM ${table}`);
   }
   await seedDemoMenu(db.pool, BAR_PRAZA_VENUE_ID);
@@ -142,17 +143,17 @@ describe('GET /api/v1/admin/products', () => {
     const [total] = await db.pool.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM products');
     expect(total[0]?.['total']).toBe(26);
     const [galician] = await db.pool.query<RowDataPacket[]>(
-      "SELECT t.name FROM product_translations t JOIN products p ON p.id = t.product_id WHERE t.locale = 'gl' AND p.name = 'Pulpo á feira'",
+      "SELECT t.value AS name FROM translations t JOIN products p ON p.id = t.entity_id WHERE t.entity = 'product' AND t.field = 'name' AND t.locale = 'gl' AND p.name = 'Pulpo á feira'",
     );
     expect(galician[0]?.['name']).toBe('Polbo á feira');
   });
 
   it('restores the Galician name of a dish that already exists without one', async () => {
     const id = await idOf('Pulpo á feira');
-    await db.pool.query("DELETE FROM product_translations WHERE product_id = ? AND locale = 'gl'", [id]);
+    await db.pool.query("DELETE FROM translations WHERE entity = 'product' AND entity_id = ? AND locale = 'gl'", [id]);
     await seedDemoMenu(db.pool, BAR_PRAZA_VENUE_ID);
     const [galician] = await db.pool.query<RowDataPacket[]>(
-      "SELECT name FROM product_translations WHERE product_id = ? AND locale = 'gl'",
+      "SELECT value AS name FROM translations WHERE entity = 'product' AND entity_id = ? AND field = 'name' AND locale = 'gl'",
       [id],
     );
     expect(galician[0]?.['name']).toBe('Polbo á feira');
@@ -284,6 +285,10 @@ describe('settings', () => {
     RABBITMQ_URL: 'amqp://catalog:catalog@rabbitmq:5672/bp',
     VENUE_ID: 'v',
     VALKEY_URL: 'redis://valkey:6379',
+    S3_ENDPOINT: 'http://seaweedfs:8333',
+    S3_PUBLIC_ENDPOINT: 'https://media.bp.localhost',
+    S3_ACCESS_KEY_ID: 'bp-catalog',
+    S3_SECRET_ACCESS_KEY: 'secret',
     JWKS_URL: 'http://identity:3000/.well-known/jwks.json',
     JWT_ISSUER: 'https://identity.barpraza.test',
     CSRF_ALLOWED_ORIGINS: 'https://bp.localhost, https://other.test',
@@ -294,6 +299,18 @@ describe('settings', () => {
     expect(config.STAFF_COOKIE).toBe('__Host-bp_s_at');
     expect(config.CSRF_ALLOWED_ORIGINS).toEqual(['https://bp.localhost', 'https://other.test']);
   });
+
+  it('defaults the bucket to bp-media', () => {
+    expect(loadCatalogConfig(env).S3_BUCKET).toBe('bp-media');
+    expect(loadCatalogConfig({ ...env, S3_BUCKET: 'photos' }).S3_BUCKET).toBe('photos');
+  });
+
+  it.each(['S3_ENDPOINT', 'S3_PUBLIC_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'])(
+    'refuses to start without %s',
+    (name) => {
+      expect(() => loadCatalogConfig({ ...env, [name]: undefined })).toThrow(new RegExp(name));
+    },
+  );
 
   it('refuses to start without Valkey', () => {
     expect(() => loadCatalogConfig({ ...env, VALKEY_URL: undefined })).toThrow(/VALKEY_URL/);
