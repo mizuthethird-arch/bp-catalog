@@ -181,6 +181,18 @@ describe('GET /api/v1/products/{id}', () => {
     });
   });
 
+  it('names each variant by its id, so a cart line can point at it', async () => {
+    const pulpo = await idOf(h, 'Pulpo á feira');
+    const [rows] = await h.db.pool.query(
+      'SELECT id, name FROM product_variants WHERE product_id = ? ORDER BY sort, price_cents',
+      [pulpo],
+    );
+    const res = await send(h, 'get', `/api/v1/products/${pulpo}`, { anonymous: true });
+    expect(res.body.variants.map((variant: { id: string; name: string }) => [variant.id, variant.name])).toEqual(
+      (rows as { id: string; name: string }[]).map((row) => [row.id, row.name]),
+    );
+  });
+
   it('answers 404 for a dish the menu does not show', async () => {
     const hidden = await idOf(h, 'Pimientos de Padrón');
     const archived = await idOf(h, 'Empanada de bonito');
