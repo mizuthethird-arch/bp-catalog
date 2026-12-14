@@ -21,8 +21,8 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1185.0",
     "@aws-sdk/s3-request-presigner": "3.1185.0",
-    "@barpraza/contracts": "0.18.0",
-    "@barpraza/service-kit": "0.11.1",
+    "@barpraza/contracts": "0.48.0",
+    "@barpraza/service-kit": "0.11.36",
     "express": "5.3.0",
     "ioredis": "6.0.0",
     "mysql2": "3.24.6",
@@ -31,7 +31,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@barpraza/testing": "0.5.15",
+    "@barpraza/testing": "0.5.50",
     "@eslint/js": "10.0.1",
     "@types/express": "5.0.6",
     "@types/node": "26.6.6",

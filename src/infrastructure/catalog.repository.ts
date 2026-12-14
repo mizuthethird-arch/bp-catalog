@@ -120,3 +120,23 @@ export async function saveAvailability(db: Db, id: string, next: Availability, a
     id,
   ]);
 }
+
+export interface StockProduct extends Availability {
+  id: string;
+}
+
+/** The live dishes of the venue that own any of the given variants, locked until the transaction ends. */
+export async function lockProductsOfVariants(db: Db, venueId: string, variantIds: string[]): Promise<StockProduct[]> {
+  if (variantIds.length === 0) return [];
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT DISTINCT p.id, p.is_available, p.sold_out_reason FROM products p
+       JOIN product_variants v ON v.product_id = p.id
+      WHERE p.venue_id = ? AND p.archived_at IS NULL AND v.id IN (?) ORDER BY p.id FOR UPDATE`,
+    [venueId, variantIds],
+  );
+  return rows.map((row) => ({
+    id: String(row['id']),
+    isAvailable: row['is_available'] === 1,
+    soldOutReason: row['sold_out_reason'],
+  }));
+}
