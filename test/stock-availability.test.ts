@@ -29,17 +29,33 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of ['product_variants', 'products', 'categories', 'outbox']) await db.pool.query(`DELETE FROM ${table}`);
-  await db.pool.query("INSERT INTO categories (id, venue_id, slug, name) VALUES (?, ?, 'raciones', 'Raciones')", [CATEGORY, VENUE]);
-  for (const [id, name] of [[PULPO, 'Pulpo'], [TORTILLA, 'Tortilla']]) {
-    await db.pool.query('INSERT INTO products (id, venue_id, category_id, name) VALUES (?, ?, ?, ?)', [id, VENUE, CATEGORY, name]);
+  for (const table of ['product_variants', 'products', 'categories', 'outbox'])
+    await db.pool.query(`DELETE FROM ${table}`);
+  await db.pool.query("INSERT INTO categories (id, venue_id, slug, name) VALUES (?, ?, 'raciones', 'Raciones')", [
+    CATEGORY,
+    VENUE,
+  ]);
+  for (const [id, name] of [
+    [PULPO, 'Pulpo'],
+    [TORTILLA, 'Tortilla'],
+  ]) {
+    await db.pool.query('INSERT INTO products (id, venue_id, category_id, name) VALUES (?, ?, ?, ?)', [
+      id,
+      VENUE,
+      CATEGORY,
+      name,
+    ]);
   }
   for (const [id, product, name] of [
     [PULPO_RACION, PULPO, 'Ración'],
     [PULPO_MEDIA, PULPO, 'Media'],
     [TORTILLA_UNICA, TORTILLA, 'Única'],
   ]) {
-    await db.pool.query('INSERT INTO product_variants (id, product_id, name, price_cents) VALUES (?, ?, ?, 1200)', [id, product, name]);
+    await db.pool.query('INSERT INTO product_variants (id, product_id, name, price_cents) VALUES (?, ?, ?, 1200)', [
+      id,
+      product,
+      name,
+    ]);
   }
 });
 
@@ -47,12 +63,17 @@ const apply = (variantIds: string[], available: boolean) =>
   withTransaction(db.pool, (tx) => availability.apply(tx, VENUE, variantIds, available));
 
 async function stateOf(id: string): Promise<{ available: boolean; reason: string | null }> {
-  const [rows] = await db.pool.query<RowDataPacket[]>('SELECT is_available, sold_out_reason FROM products WHERE id = ?', [id]);
+  const [rows] = await db.pool.query<RowDataPacket[]>(
+    'SELECT is_available, sold_out_reason FROM products WHERE id = ?',
+    [id],
+  );
   return { available: rows[0]?.['is_available'] === 1, reason: rows[0]?.['sold_out_reason'] as string | null };
 }
 
 async function published(): Promise<Record<string, unknown>[]> {
-  const [rows] = await db.pool.query<RowDataPacket[]>("SELECT payload FROM outbox WHERE type = 'menu.availability' ORDER BY occurred_at");
+  const [rows] = await db.pool.query<RowDataPacket[]>(
+    "SELECT payload FROM outbox WHERE type = 'menu.availability' ORDER BY occurred_at",
+  );
   return rows.map((row) => {
     const payload = typeof row['payload'] === 'string' ? JSON.parse(row['payload']) : row['payload'];
     return (payload as { data: Record<string, unknown> }).data;
