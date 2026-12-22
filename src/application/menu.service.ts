@@ -13,6 +13,13 @@ import {
   type MenuAllergenRow,
   type MenuDishRow,
 } from '../infrastructure/menu.repository.js';
+import { listBundles, listVariantLabels, type Bundle } from '../infrastructure/bundles.repository.js';
+import {
+  groupsOfDish,
+  listGroupLinks,
+  listModifierGroups,
+  type ModifierGroup,
+} from '../infrastructure/modifiers.repository.js';
 import { listTexts } from '../infrastructure/translations.repository.js';
 import { notFound, ok, type Outcome } from './outcome.js';
 
@@ -29,10 +36,19 @@ export interface MenuItem {
   sold_out_reason: string | null;
   allergens: { code: string; name: string; may_contain: boolean }[];
   pairs_with: string[];
+  modifier_groups: ModifierGroup[];
 }
+
+export type MenuBundle = Omit<Bundle, 'is_active' | 'courses'> & {
+  courses: {
+    name: string;
+    options: (Bundle['courses'][number]['options'][number] & Pick<MenuItem, 'is_available' | 'allergens'>)[];
+  }[];
+};
 
 export interface Menu {
   categories: { slug: string; name: string; items: MenuItem[] }[];
+  bundles: MenuBundle[];
 }
 
 export interface TodayFeature {
@@ -55,6 +71,21 @@ export interface MenuService {
   allergens(): Promise<{ allergens: { code: AllergenCode; name_es: string; name_gl: string }[] }>;
 }
 
+/** An active bundle with the options whose dish is on the carta being read, or null when a course has none left. */
+function toMenuBundle({ is_active, courses, ...bundle }: Bundle, items: MenuItem[]): MenuBundle | null {
+  const shown = courses.map((course) => ({
+    name: course.name,
+    options: course.options.flatMap((option) => {
+      const dish = items.find((item) => item.variants.some((variant) => variant.id === option.variant_id));
+      if (dish === undefined) return [];
+      const size = dish.variants.find((variant) => variant.id === option.variant_id)?.name;
+      const name = dish.variants.length > 1 ? `${dish.name} · ${String(size)}` : dish.name;
+      return [{ ...option, name, is_available: dish.is_available, allergens: dish.allergens }];
+    }),
+  }));
+  return is_active && shown.every((course) => course.options.length > 0) ? { ...bundle, courses: shown } : null;
+}
+
 /**
  * Builds the public carta: active categories, the dishes a guest can see, their allergens and pairings.
  * A dish that contains or may contain an excluded allergen is left out, and so is its place in the pairings.
@@ -65,12 +96,15 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
   const { now } = deps;
 
   const read = async (venueId: string, locale: Locale, excludeAllergens: AllergenCode[] = []): Promise<Menu> => {
-    const [categories, dishes, variants, allergens, pairings] = await Promise.all([
+    const [categories, dishes, variants, allergens, pairings, groups, links, bundles] = await Promise.all([
       listMenuCategories(pool, venueId),
       listMenuDishes(pool, venueId),
       listMenuVariants(pool, venueId),
       listMenuAllergens(pool, venueId, locale),
       listMenuPairings(pool, venueId),
+      listModifierGroups(pool, venueId),
+      listGroupLinks(pool, venueId),
+      listVariantLabels(pool, venueId).then((labels) => listBundles(pool, venueId, labels)),
     ]);
     const [categoryTexts, dishTexts, variantTexts] = await Promise.all([
       listTexts(
@@ -117,15 +151,26 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
         pairs_with: pairings
           .filter((row) => row.productId === dish.id && visible.has(row.pairedId))
           .map((row) => row.pairedId),
+        modifier_groups: groupsOfDish(groups, links, dish.id),
       };
     };
+
+    const items = shown.map((dish) => ({ categoryId: dish.categoryId, item: itemOf(dish) }));
 
     return {
       categories: categories.map((category) => ({
         slug: category.slug,
         name: categoryTexts.get(category.id)?.name ?? category.name,
-        items: shown.filter((dish) => dish.categoryId === category.id).map(itemOf),
+        items: items.filter((row) => row.categoryId === category.id).map((row) => row.item),
       })),
+      bundles: bundles
+        .map((bundle) =>
+          toMenuBundle(
+            bundle,
+            items.map((row) => row.item),
+          ),
+        )
+        .filter((bundle) => bundle !== null),
     };
   };
 

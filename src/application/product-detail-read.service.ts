@@ -1,6 +1,12 @@
 import type { DbPool } from '@barpraza/service-kit';
 import type { Channel, AllergenCode } from '../domain/catalog-values.js';
 import { findProduct, listAllergens, listVariantsWithId } from '../infrastructure/catalog-writes.repository.js';
+import {
+  groupsOfDish,
+  listGroupLinks,
+  listModifierGroups,
+  type ModifierGroup,
+} from '../infrastructure/modifiers.repository.js';
 import { listPhotoFolders } from '../infrastructure/media.repository.js';
 import { listTranslations, type TranslationsByLocale } from '../infrastructure/translations.repository.js';
 import { largeKey, mediaUrl, thumbKey } from '../domain/photo.js';
@@ -18,6 +24,7 @@ export interface ProductDetail {
   variants: { id: string; name: string; price_cents: number; translations: TranslationsByLocale }[];
   allergens: { code: AllergenCode; may_contain: boolean }[];
   translations: TranslationsByLocale;
+  modifier_groups: ModifierGroup[];
 }
 
 export interface ProductDetailReader {
@@ -33,7 +40,7 @@ export function createProductDetailReader(deps: { pool: DbPool }): ProductDetail
       const product = await findProduct(pool, venueId, id);
       if (product === null) return notFound();
       const variants = await listVariantsWithId(pool, id);
-      const [allergens, translations, variantTexts, photos] = await Promise.all([
+      const [allergens, translations, variantTexts, photos, groups, links] = await Promise.all([
         listAllergens(pool, id),
         listTranslations(pool, 'product', [id]),
         listTranslations(
@@ -42,6 +49,8 @@ export function createProductDetailReader(deps: { pool: DbPool }): ProductDetail
           variants.map((row) => row.id),
         ),
         listPhotoFolders(pool, [id]),
+        listModifierGroups(pool, venueId),
+        listGroupLinks(pool, venueId),
       ]);
       const folder = photos.get(id);
       return ok({
@@ -61,6 +70,7 @@ export function createProductDetailReader(deps: { pool: DbPool }): ProductDetail
         })),
         allergens: allergens.map((row) => ({ code: row.code, may_contain: row.may_contain })),
         translations: translations.get(id) as TranslationsByLocale,
+        modifier_groups: groupsOfDish(groups, links, id),
       });
     },
   };

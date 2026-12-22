@@ -4,7 +4,7 @@ import type { Actor } from './catalog.service.js';
 
 export interface Change {
   action: string;
-  entity: 'category' | 'product' | 'variant' | 'daily_feature' | 'daily_features';
+  entity: 'category' | 'product' | 'variant' | 'daily_feature' | 'daily_features' | 'bundle';
   entityId: string;
   /** The dish that changes with the entity, for entities that are not a dish. Announced as product.updated. */
   productId?: string;
@@ -19,6 +19,12 @@ const changedKeys = ({ before, after }: Pick<Change, 'before' | 'after'>): strin
 
 const pick = (values: Record<string, string>, keys: string[]): Record<string, string> =>
   Object.fromEntries(keys.map((key) => [key, values[key] ?? '']));
+
+/** Announces product.updated for a dish on the caller's transaction. */
+export async function announceDish(tx: PoolConnection, actor: Actor, productId: string, fields: string[]) {
+  const outbox = createOutbox({ producer: 'catalog', venueId: actor.venueId });
+  await outbox.enqueue(tx, 'product.updated', { product_id: productId, fields });
+}
 
 /**
  * Audits a catalog change on the caller's transaction and, for a dish, announces product.updated with the changed fields.
@@ -42,7 +48,5 @@ export async function recordChange(tx: PoolConnection, actor: Actor, change: Cha
     request_id: actor.requestId,
   });
   const productId = change.entity === 'product' ? change.entityId : change.productId;
-  if (productId !== undefined) {
-    await outbox.enqueue(tx, 'product.updated', { product_id: productId, fields });
-  }
+  if (productId !== undefined) await announceDish(tx, actor, productId, fields);
 }
