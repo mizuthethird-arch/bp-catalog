@@ -92,6 +92,65 @@ export const pairingsSchema = z.strictObject({
     .refine((ids) => allDifferent(ids, (id) => id)),
 });
 
+const optionPrice = z.int().min(0).max(100_000);
+const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+const modifierGroup = z
+  .strictObject({
+    id: productId.optional(),
+    name: categoryName,
+    min_choices: z.int().min(0).max(10),
+    max_choices: z.int().min(1).max(10),
+    modifiers: z
+      .array(z.strictObject({ name: categoryName, price_delta_cents: optionPrice }))
+      .min(1)
+      .max(20)
+      .refine((items) => allDifferent(items, (item) => item.name.toLowerCase())),
+  })
+  .refine((group) => group.min_choices <= group.max_choices && group.max_choices <= group.modifiers.length);
+
+export const modifierGroupsSchema = z.strictObject({
+  groups: z
+    .array(modifierGroup)
+    .max(10)
+    .refine((groups) =>
+      allDifferent(
+        groups.flatMap((group) => group.id ?? []),
+        (id) => id,
+      ),
+    ),
+});
+
+export const bundleSchema = z
+  .strictObject({
+    name: dishName,
+    description: description.default(null),
+    price_cents: z.int().min(1).max(1_000_000),
+    is_active: z.boolean().default(true),
+    days: z
+      .array(z.int().min(1).max(7))
+      .min(1)
+      .max(7)
+      .refine((days) => allDifferent(days, String)),
+    starts_at: hour,
+    ends_at: hour,
+    courses: z
+      .array(
+        z.strictObject({
+          name: categoryName,
+          options: z
+            .array(z.strictObject({ variant_id: productId, price_delta_cents: optionPrice }))
+            .min(1)
+            .max(20)
+            .refine((options) => allDifferent(options, (option) => option.variant_id)),
+        }),
+      )
+      .min(1)
+      .max(8)
+      .refine((courses) => allDifferent(courses, (course) => course.name.toLowerCase())),
+  })
+  .refine((bundle) => bundle.starts_at < bundle.ends_at);
+
 const allergenCodes = z
   .string()
   .max(200)

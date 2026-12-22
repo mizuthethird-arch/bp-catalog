@@ -1,11 +1,13 @@
 import type { DbPool } from '@barpraza/service-kit';
 import { createCatalogService, type CatalogService } from './catalog.service.js';
+import { createBundlesService, type BundlesService } from './bundles.service.js';
 import { createCategoryService, type CategoryService } from './category.service.js';
 import { createProductDetailReader, type ProductDetailReader } from './product-detail-read.service.js';
 import { createDailyService, type DailyService } from './daily.service.js';
 import { createDailyAdminReader, type DailyAdminReader } from './daily-admin-read.service.js';
 import { createMediaService, type MediaService } from './media.service.js';
 import { createMenuService, type MenuService } from './menu.service.js';
+import { createModifiersService, type ModifiersService } from './modifiers.service.js';
 import type { PhotoResizer, PhotoStorage } from './ports.js';
 import { createProductDetailsService, type ProductDetailsService } from './product-details.service.js';
 import { createProductService, type ProductService } from './product.service.js';
@@ -22,6 +24,8 @@ export interface CatalogServices {
   daily: DailyService;
   dailyAdmin: DailyAdminReader;
   productDetail: ProductDetailReader;
+  modifiers: ModifiersService;
+  bundles: BundlesService;
 }
 
 export interface CatalogServiceDeps {
@@ -44,5 +48,7 @@ export function createCatalogServices(deps: CatalogServiceDeps): CatalogServices
     daily: createDailyService(deps),
     dailyAdmin: createDailyAdminReader(deps),
     productDetail: createProductDetailReader(deps),
+    modifiers: createModifiersService(deps),
+    bundles: createBundlesService(deps),
   };
 }

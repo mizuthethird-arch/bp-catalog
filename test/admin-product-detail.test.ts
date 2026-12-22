@@ -1,6 +1,7 @@
 import { expectMatchesOpenApi } from '@barpraza/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Harness, idOf, send, startHarness } from './support/harness.js';
+import { EXTRAS, PUNTO } from './support/menu-fixtures.js';
 
 let h: Harness;
 
@@ -38,6 +39,7 @@ describe('GET /api/v1/admin/products/{id}', () => {
         { id: expect.any(String), name: 'Entera', price_cents: 1900, translations: noTexts() },
       ],
       allergens: [{ code: 'moluscos', may_contain: false }],
+      modifier_groups: [],
       translations: {
         gl: { name: 'Polbo á feira', description: null },
         en: { name: null, description: null },
@@ -69,6 +71,17 @@ describe('GET /api/v1/admin/products/{id}', () => {
     const res = await detail(created.body.id as string);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ channel: 'hidden', allergens_confirmed: false, variants: [] });
+  });
+
+  it('gives the modifier groups in the order of the dish, also while it is hidden', async () => {
+    const id = await idOf(h, 'Pulpo á feira');
+    const saved = await send(h, 'put', `/api/v1/products/${id}/modifiers`, { body: { groups: [PUNTO, EXTRAS] } });
+    expect(saved.status).toBe(200);
+    await h.db.pool.query("UPDATE products SET channel_visibility = 'hidden' WHERE id = ?", [id]);
+    const res = await detail(id);
+    expectMatchesOpenApi(res, 'catalog', 'getAdminProductsById');
+    expect(res.body.modifier_groups).toEqual(saved.body.groups);
+    expect(res.body.modifier_groups.map((group: { name: string }) => group.name)).toEqual(['Punto', 'Extras']);
   });
 
   it('answers 404 for a dish that does not exist or belongs to another venue', async () => {
