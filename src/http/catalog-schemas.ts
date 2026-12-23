@@ -66,6 +66,7 @@ export const variantsSchema = z.strictObject({
       z.strictObject({
         name: categoryName,
         price_cents: priceCents,
+        vat_rate_bp: z.union([z.literal(1000), z.literal(2100)]).optional(),
       }),
     )
     .min(1)

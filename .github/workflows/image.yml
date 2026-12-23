@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/pkgs
-          grep -oE "^  '@barpraza/[^']+'" pnpm-lock.yaml | tr -d "' " | sed 's/(.*//' | sort -u > /tmp/pkgs/list.txt
+          grep -oE "^  '@barpraza/[^'@]+@[^']+'" pnpm-lock.yaml | tr -d "' " | sed 's/(.*//' | sort -u > /tmp/pkgs/list.txt
           while read -r pkg; do
             name=${pkg#@barpraza/}
             name=${name%@*}

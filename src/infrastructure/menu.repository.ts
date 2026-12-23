@@ -96,12 +96,14 @@ export interface MenuVariantRow {
   productId: string;
   name: string;
   priceCents: number;
+  vatRateBp: number;
 }
 
 /** The sizes and prices of every dish of the venue, smallest first. */
 export async function listMenuVariants(db: Db, venueId: string): Promise<MenuVariantRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT v.id, v.product_id, v.name, v.price_cents FROM product_variants v JOIN products p ON p.id = v.product_id
+    `SELECT v.id, v.product_id, v.name, v.price_cents, v.vat_rate * 100 AS vat_rate_bp FROM product_variants v
+       JOIN products p ON p.id = v.product_id
       WHERE p.venue_id = ? ORDER BY v.sort, v.price_cents`,
     [venueId],
   );
@@ -110,6 +112,7 @@ export async function listMenuVariants(db: Db, venueId: string): Promise<MenuVar
     productId: String(row['product_id']),
     name: String(row['name']),
     priceCents: Number(row['price_cents']),
+    vatRateBp: Number(row['vat_rate_bp']),
   }));
 }
 

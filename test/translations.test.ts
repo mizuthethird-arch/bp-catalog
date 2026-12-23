@@ -120,7 +120,12 @@ describe('PUT /api/v1/translations for the other entities', () => {
     const id = await idOf(h, 'Pulpo á feira');
     const media = await variantId(id, 'Media');
     await put('variant', media, { locale: 'gl', fields: { name: 'Media ración' } });
-    expect((await dish('gl', id))?.variants[0]).toEqual({ id: media, name: 'Media ración', price_cents: 1100 });
+    expect((await dish('gl', id))?.variants[0]).toEqual({
+      id: media,
+      name: 'Media ración',
+      price_cents: 1100,
+      vat_rate_bp: 1000,
+    });
     await send(h, 'put', `/api/v1/products/${id}/variants`, {
       body: {
         variants: [
@@ -130,7 +135,12 @@ describe('PUT /api/v1/translations for the other entities', () => {
       },
     });
     expect(await variantId(id, 'Media')).toBe(media);
-    expect((await dish('gl', id))?.variants[0]).toEqual({ id: media, name: 'Media ración', price_cents: 1200 });
+    expect((await dish('gl', id))?.variants[0]).toEqual({
+      id: media,
+      name: 'Media ración',
+      price_cents: 1200,
+      vat_rate_bp: 1000,
+    });
     const detail = await send(h, 'get', `/api/v1/admin/products/${id}`);
     expectMatchesOpenApi(detail, 'catalog', 'getAdminProductsById');
     expect(detail.body.variants[0].translations.gl.name).toBe('Media ración');

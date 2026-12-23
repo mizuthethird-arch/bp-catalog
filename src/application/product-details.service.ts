@@ -23,11 +23,14 @@ export interface AllergenInput {
   may_contain: boolean;
 }
 
+/** A variant to save. Without a VAT rate it keeps the one it has, and a new variant gets 10%. */
+export type VariantInput = Omit<VariantRow, 'vat_rate_bp'> & { vat_rate_bp?: number | undefined };
+
 export interface ProductDetailsService {
   setVariants(
     actor: Actor,
     id: string,
-    variants: VariantRow[],
+    variants: VariantInput[],
   ): Promise<Outcome<{ id: string; variants: VariantRow[] }>>;
   setAllergens(
     actor: Actor,
@@ -37,6 +40,7 @@ export interface ProductDetailsService {
   setPairings(actor: Actor, id: string, productIds: string[]): Promise<Outcome<{ id: string; pairs_with: string[] }>>;
 }
 
+const DEFAULT_VAT_RATE_BP = 1000;
 const SELF_PAIRING = 'A dish cannot go with itself';
 const UNKNOWN_PAIRING = 'A paired dish does not exist or is archived';
 
@@ -49,10 +53,15 @@ export function createProductDetailsService(deps: { pool: DbPool }): ProductDeta
   const { pool } = deps;
 
   return {
-    setVariants(actor, id, variants) {
+    setVariants(actor, id, input) {
       return withTransaction(pool, async (tx) => {
         if ((await lockProduct(tx, actor.venueId, id)) === null) return notFound();
         const before = await listVariants(tx, id);
+        const variants = input.map(({ name, price_cents, vat_rate_bp }) => ({
+          name,
+          price_cents,
+          vat_rate_bp: vat_rate_bp ?? before.find((row) => row.name === name)?.vat_rate_bp ?? DEFAULT_VAT_RATE_BP,
+        }));
         if (JSON.stringify(before) === JSON.stringify(variants)) return ok({ id, variants });
         await replaceVariants(tx, id, variants);
         for (const variant of variants) {

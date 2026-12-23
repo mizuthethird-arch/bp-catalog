@@ -258,8 +258,8 @@ describe('PUT /api/v1/products/{id}/variants', () => {
     expect(res.status).toBe(200);
     expectMatchesOpenApi(res, 'catalog', 'putProductsByIdVariants');
     expect(res.body.variants).toEqual([
-      { name: 'Media', price_cents: 1200 },
-      { name: 'Entera', price_cents: 1900 },
+      { name: 'Media', price_cents: 1200, vat_rate_bp: 1000 },
+      { name: 'Entera', price_cents: 1900, vat_rate_bp: 1000 },
     ]);
     const history = await rows(
       'SELECT variant_name, old_price_cents, new_price_cents, changed_by FROM price_history WHERE product_id = ?',
@@ -269,6 +269,33 @@ describe('PUT /api/v1/products/{id}/variants', () => {
       { variant_name: 'Media', old_price_cents: 1100, new_price_cents: 1200, changed_by: expect.any(String) },
     ]);
     expect(await changedFields()).toEqual([['variants']]);
+  });
+
+  it('sets the VAT rate, shows it on the menu and keeps it when a later change leaves it out', async () => {
+    const id = await idOf(h, 'Pulpo á feira');
+    const put = (variants: object[]) => send(h, 'put', `/api/v1/products/${id}/variants`, { body: { variants } });
+    const rates = async () => {
+      const menu = await send(h, 'get', '/api/v1/menu', { anonymous: true });
+      expectMatchesOpenApi(menu, 'catalog', 'getMenu');
+      const dishes = menu.body.categories.flatMap((category: { items: object[] }) => category.items) as {
+        id: string;
+        variants: { vat_rate_bp: number }[];
+      }[];
+      return dishes.find((dish) => dish.id === id)?.variants.map((variant) => variant.vat_rate_bp);
+    };
+    const res = await put([
+      { name: 'Media', price_cents: 1100, vat_rate_bp: 2100 },
+      { name: 'Entera', price_cents: 1900 },
+    ]);
+    expectMatchesOpenApi(res, 'catalog', 'putProductsByIdVariants');
+    expect(await rates()).toEqual([2100, 1000]);
+    expect(await rows('SELECT id FROM price_history')).toEqual([]);
+    expect(await changedFields()).toEqual([['variants']]);
+    await put([
+      { name: 'Media', price_cents: 1200 },
+      { name: 'Entera', price_cents: 1900 },
+    ]);
+    expect(await rates()).toEqual([2100, 1000]);
   });
 
   it('records a new variant with no old price', async () => {
@@ -316,6 +343,8 @@ describe('PUT /api/v1/products/{id}/variants', () => {
     { variants: [{ name: 'Media', price_cents: 1000001 }] },
     { variants: Array.from({ length: 11 }, (_, index) => ({ name: `V${index}`, price_cents: 100 })) },
     { variants: [{ name: 'Media', price_cents: '100' }] },
+    { variants: [{ name: 'Media', price_cents: 100, vat_rate_bp: 400 }] },
+    { variants: [{ name: 'Media', price_cents: 100, vat_rate_bp: '1000' }] },
   ])('refuses the variants %j', async (body) => {
     const id = await idOf(h, 'Pulpo á feira');
     const res = await send(h, 'put', `/api/v1/products/${id}/variants`, { body });
