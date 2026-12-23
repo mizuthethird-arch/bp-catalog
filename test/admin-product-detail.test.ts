@@ -35,8 +35,8 @@ describe('GET /api/v1/admin/products/{id}', () => {
       allergens_confirmed: true,
       photo: null,
       variants: [
-        { id: expect.any(String), name: 'Media', price_cents: 1100, translations: noTexts() },
-        { id: expect.any(String), name: 'Entera', price_cents: 1900, translations: noTexts() },
+        { id: expect.any(String), name: 'Media', price_cents: 1100, vat_rate_bp: 1000, translations: noTexts() },
+        { id: expect.any(String), name: 'Entera', price_cents: 1900, vat_rate_bp: 1000, translations: noTexts() },
       ],
       allergens: [{ code: 'moluscos', may_contain: false }],
       modifier_groups: [],

@@ -21,7 +21,13 @@ export interface ProductDetail {
   channel: Channel;
   allergens_confirmed: boolean;
   photo: { url: string; thumb_url: string } | null;
-  variants: { id: string; name: string; price_cents: number; translations: TranslationsByLocale }[];
+  variants: {
+    id: string;
+    name: string;
+    price_cents: number;
+    vat_rate_bp: number;
+    translations: TranslationsByLocale;
+  }[];
   allergens: { code: AllergenCode; may_contain: boolean }[];
   translations: TranslationsByLocale;
   modifier_groups: ModifierGroup[];
@@ -66,6 +72,7 @@ export function createProductDetailReader(deps: { pool: DbPool }): ProductDetail
           id: row.id,
           name: row.name,
           price_cents: row.price_cents,
+          vat_rate_bp: row.vat_rate_bp,
           translations: variantTexts.get(row.id) as TranslationsByLocale,
         })),
         allergens: allergens.map((row) => ({ code: row.code, may_contain: row.may_contain })),

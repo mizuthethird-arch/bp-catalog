@@ -31,6 +31,8 @@ export interface ProductRow {
 export interface VariantRow {
   name: string;
   price_cents: number;
+  /** VAT included in the price, in basis points: 1000 is 10%. */
+  vat_rate_bp: number;
 }
 
 export interface AllergenRow {
@@ -161,22 +163,27 @@ export async function archiveProductRow(db: Db, id: string, at: Date): Promise<v
 
 export async function listVariants(db: Db, productId: string): Promise<VariantRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    'SELECT name, price_cents FROM product_variants WHERE product_id = ? ORDER BY sort',
+    'SELECT name, price_cents, vat_rate * 100 AS vat_rate_bp FROM product_variants WHERE product_id = ? ORDER BY sort',
     [productId],
   );
-  return rows.map((row) => ({ name: String(row['name']), price_cents: Number(row['price_cents']) }));
+  return rows.map((row) => ({
+    name: String(row['name']),
+    price_cents: Number(row['price_cents']),
+    vat_rate_bp: Number(row['vat_rate_bp']),
+  }));
 }
 
 /** The variants with their ids, in order. */
 export async function listVariantsWithId(db: Db, productId: string): Promise<(VariantRow & { id: string })[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    'SELECT id, name, price_cents FROM product_variants WHERE product_id = ? ORDER BY sort',
+    'SELECT id, name, price_cents, vat_rate * 100 AS vat_rate_bp FROM product_variants WHERE product_id = ? ORDER BY sort',
     [productId],
   );
   return rows.map((row) => ({
     id: String(row['id']),
     name: String(row['name']),
     price_cents: Number(row['price_cents']),
+    vat_rate_bp: Number(row['vat_rate_bp']),
   }));
 }
 
@@ -195,17 +202,15 @@ export async function replaceVariants(db: Db, productId: string, variants: Varia
   for (const [sort, variant] of variants.entries()) {
     const existing = current.find((row) => row.name === variant.name);
     if (existing) {
-      await db.query('UPDATE product_variants SET price_cents = ?, is_default = ?, sort = ? WHERE id = ?', [
-        variant.price_cents,
-        sort === 0,
-        sort,
-        existing.id,
-      ]);
+      await db.query(
+        'UPDATE product_variants SET price_cents = ?, vat_rate = ?, is_default = ?, sort = ? WHERE id = ?',
+        [variant.price_cents, variant.vat_rate_bp / 100, sort === 0, sort, existing.id],
+      );
       continue;
     }
     await db.query(
-      'INSERT INTO product_variants (id, product_id, name, price_cents, is_default, sort) VALUES (UUID(), ?, ?, ?, ?, ?)',
-      [productId, variant.name, variant.price_cents, sort === 0, sort],
+      'INSERT INTO product_variants (id, product_id, name, price_cents, vat_rate, is_default, sort) VALUES (UUID(), ?, ?, ?, ?, ?, ?)',
+      [productId, variant.name, variant.price_cents, variant.vat_rate_bp / 100, sort === 0, sort],
     );
   }
 }

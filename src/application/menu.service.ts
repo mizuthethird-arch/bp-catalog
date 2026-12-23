@@ -30,7 +30,7 @@ export interface MenuItem {
   badge: string | null;
   photo_url: string | null;
   photo_thumb_url: string | null;
-  variants: { id: string; name: string; price_cents: number }[];
+  variants: { id: string; name: string; price_cents: number; vat_rate_bp: number }[];
   prices_cents: number[];
   is_available: boolean;
   sold_out_reason: string | null;
@@ -133,7 +133,12 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
     const variantsOf = (productId: string) =>
       variants
         .filter((row) => row.productId === productId)
-        .map((row) => ({ id: row.id, name: variantTexts.get(row.id)?.name ?? row.name, price_cents: row.priceCents }));
+        .map((row) => ({
+          id: row.id,
+          name: variantTexts.get(row.id)?.name ?? row.name,
+          price_cents: row.priceCents,
+          vat_rate_bp: row.vatRateBp,
+        }));
     const itemOf = (dish: MenuDishRow): MenuItem => {
       const own = variantsOf(dish.id);
       return {
