@@ -101,6 +101,7 @@ describe('bundles on the public carta', () => {
                 price_delta_cents: 300,
                 is_available: true,
                 allergens: [{ code: 'moluscos', name: 'Moluscos', may_contain: false }],
+                allergens_confirmed: true,
               },
               {
                 id: expect.any(String),
@@ -109,6 +110,7 @@ describe('bundles on the public carta', () => {
                 price_delta_cents: 0,
                 is_available: true,
                 allergens: [],
+                allergens_confirmed: true,
               },
             ],
           },

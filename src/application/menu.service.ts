@@ -35,6 +35,8 @@ export interface MenuItem {
   is_available: boolean;
   sold_out_reason: string | null;
   allergens: { code: string; name: string; may_contain: boolean }[];
+  /** False while nobody has confirmed the allergens, so the list may be incomplete. */
+  allergens_confirmed: boolean;
   pairs_with: string[];
   modifier_groups: ModifierGroup[];
 }
@@ -42,7 +44,8 @@ export interface MenuItem {
 export type MenuBundle = Omit<Bundle, 'is_active' | 'courses'> & {
   courses: {
     name: string;
-    options: (Bundle['courses'][number]['options'][number] & Pick<MenuItem, 'is_available' | 'allergens'>)[];
+    options: (Bundle['courses'][number]['options'][number] &
+      Pick<MenuItem, 'is_available' | 'allergens' | 'allergens_confirmed'>)[];
   }[];
 };
 
@@ -80,7 +83,8 @@ function toMenuBundle({ is_active, courses, ...bundle }: Bundle, items: MenuItem
       if (dish === undefined) return [];
       const size = dish.variants.find((variant) => variant.id === option.variant_id)?.name;
       const name = dish.variants.length > 1 ? `${dish.name} · ${String(size)}` : dish.name;
-      return [{ ...option, name, is_available: dish.is_available, allergens: dish.allergens }];
+      const { is_available, allergens, allergens_confirmed } = dish;
+      return [{ ...option, name, is_available, allergens, allergens_confirmed }];
     }),
   }));
   return is_active && shown.every((course) => course.options.length > 0) ? { ...bundle, courses: shown } : null;
@@ -148,6 +152,7 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
         is_available: dish.isAvailable,
         sold_out_reason: dish.soldOutReason,
         allergens: allergensOf(dish.id).map((row) => ({ code: row.code, name: row.name, may_contain: row.mayContain })),
+        allergens_confirmed: dish.allergensConfirmed,
         pairs_with: pairings
           .filter((row) => row.productId === dish.id && visible.has(row.pairedId))
           .map((row) => row.pairedId),

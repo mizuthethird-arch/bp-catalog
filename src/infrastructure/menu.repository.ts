@@ -6,6 +6,7 @@ import {
   type Channel,
   type Locale,
 } from '../domain/catalog-values.js';
+import { ALLERGEN_NAMES } from '../i18n/allergens.js';
 import type { Db } from './catalog.repository.js';
 
 export interface MenuCategoryRow {
@@ -23,6 +24,7 @@ export interface MenuDishRow {
   isAvailable: boolean;
   soldOutReason: string | null;
   photoFolder: string | null;
+  allergensConfirmed: boolean;
 }
 
 export interface MenuAllergenRow {
@@ -52,7 +54,8 @@ export async function listMenuDishes(
   channels: readonly Channel[] = PUBLIC_CHANNELS,
 ): Promise<MenuDishRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT p.id, p.category_id, p.name, p.description, p.badge, p.is_available, p.sold_out_reason, m.storage_key AS photo_folder
+    `SELECT p.id, p.category_id, p.name, p.description, p.badge, p.is_available, p.sold_out_reason,
+            p.allergens_confirmed_at IS NOT NULL AS allergens_confirmed, m.storage_key AS photo_folder
        FROM products p
        JOIN categories c ON c.id = p.category_id
        LEFT JOIN product_media m ON m.product_id = p.id AND m.status = 'ready'
@@ -69,6 +72,7 @@ export async function listMenuDishes(
     isAvailable: row['is_available'] === 1,
     soldOutReason: row['sold_out_reason'] === null ? null : String(row['sold_out_reason']),
     photoFolder: row['photo_folder'] === null ? null : String(row['photo_folder']),
+    allergensConfirmed: row['allergens_confirmed'] === 1,
   }));
 }
 
@@ -83,12 +87,15 @@ export async function listMenuAllergens(db: Db, venueId: string, locale: Locale)
       ORDER BY a.allergen_code`,
     [venueId],
   );
-  return rows.map((row) => ({
-    productId: String(row['product_id']),
-    code: String(row['allergen_code']) as AllergenCode,
-    name: String(locale === 'gl' ? row['name_gl'] : row['name_es']),
-    mayContain: row['may_contain'] === 1,
-  }));
+  return rows.map((row) => {
+    const code = String(row['allergen_code']) as AllergenCode;
+    return {
+      productId: String(row['product_id']),
+      code,
+      name: locale === 'en' || locale === 'pt' ? ALLERGEN_NAMES[locale][code] : String(row[`name_${locale}`]),
+      mayContain: row['may_contain'] === 1,
+    };
+  });
 }
 
 export interface MenuVariantRow {

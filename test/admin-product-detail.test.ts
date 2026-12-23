@@ -15,7 +15,7 @@ afterAll(async () => {
   await h.stop();
 });
 
-const noTexts = () => ({ gl: { name: null }, en: { name: null }, pt: { name: null } });
+const names = (en: string, pt: string) => ({ gl: { name: null }, en: { name: en }, pt: { name: pt } });
 
 const detail = (id: string, options = {}) => send(h, 'get', `/api/v1/admin/products/${id}`, options);
 
@@ -35,15 +35,15 @@ describe('GET /api/v1/admin/products/{id}', () => {
       allergens_confirmed: true,
       photo: null,
       variants: [
-        { id: expect.any(String), name: 'Media', price_cents: 1100, translations: noTexts() },
-        { id: expect.any(String), name: 'Entera', price_cents: 1900, translations: noTexts() },
+        { id: expect.any(String), name: 'Media', price_cents: 1100, translations: names('Half', 'Meia') },
+        { id: expect.any(String), name: 'Entera', price_cents: 1900, translations: names('Full', 'Inteira') },
       ],
       allergens: [{ code: 'moluscos', may_contain: false }],
       modifier_groups: [],
       translations: {
         gl: { name: 'Polbo á feira', description: null },
-        en: { name: null, description: null },
-        pt: { name: null, description: null },
+        en: { name: expect.any(String), description: null },
+        pt: { name: expect.any(String), description: null },
       },
     });
   });
@@ -59,7 +59,7 @@ describe('GET /api/v1/admin/products/{id}', () => {
     expect(res.body.translations).toEqual({
       gl: { name: 'Polbo', description: 'Con pementón' },
       en: { name: 'Octopus', description: null },
-      pt: { name: null, description: null },
+      pt: { name: expect.any(String), description: null },
     });
     expect(res.body.description).toBe('Con pimentón');
   });

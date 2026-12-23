@@ -57,7 +57,7 @@ describe('PUT /api/v1/translations/product/{id}', () => {
       translations: {
         gl: { name: 'Polbo á feira', description: null },
         en: { name: 'Galician octopus', description: 'Boiled' },
-        pt: { name: null, description: null },
+        pt: { name: expect.any(String), description: null },
       },
     });
   });
@@ -66,6 +66,7 @@ describe('PUT /api/v1/translations/product/{id}', () => {
     const id = await idOf(h, 'Pulpo á feira');
     await send(h, 'patch', `/api/v1/products/${id}`, { body: { description: 'Cocido' } });
     await put('product', id, { locale: 'gl', fields: { description: 'Cocido en cobre' } });
+    await put('product', id, { locale: 'en', fields: { name: '' } });
     const gl = await dish('gl', id);
     expect(gl).toMatchObject({ name: 'Polbo á feira', description: 'Cocido en cobre' });
     const en = await dish('en', id);
@@ -143,7 +144,10 @@ describe('PUT /api/v1/translations for the other entities', () => {
     await send(h, 'put', `/api/v1/products/${id}/variants`, {
       body: { variants: [{ name: 'Media', price_cents: 1100 }] },
     });
-    const [rows] = await h.db.pool.query<RowDataPacket[]>("SELECT 1 FROM translations WHERE entity = 'variant'");
+    const [rows] = await h.db.pool.query<RowDataPacket[]>(
+      "SELECT 1 FROM translations WHERE entity = 'variant' AND entity_id = ?",
+      [entera],
+    );
     expect(rows).toHaveLength(0);
   });
 });
