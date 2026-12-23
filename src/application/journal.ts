@@ -4,7 +4,7 @@ import type { Actor } from './catalog.service.js';
 
 export interface Change {
   action: string;
-  entity: 'category' | 'product' | 'variant' | 'daily_feature' | 'daily_features' | 'bundle';
+  entity: 'category' | 'product' | 'variant' | 'daily_feature' | 'daily_features' | 'bundle' | 'price_rule';
   entityId: string;
   /** The dish that changes with the entity, for entities that are not a dish. Announced as product.updated. */
   productId?: string;

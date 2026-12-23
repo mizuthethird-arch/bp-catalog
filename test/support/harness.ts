@@ -77,6 +77,7 @@ export async function startHarness(): Promise<Harness> {
       storage.files.clear();
       storage.signed.length = 0;
       for (const table of [
+        'price_rules',
         'bundle_items',
         'bundles',
         'product_modifier_groups',

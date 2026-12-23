@@ -9,6 +9,7 @@ import {
   TRANSLATED_LOCALES,
   TRANSLATION_ENTITIES,
 } from '../domain/catalog-values.js';
+import { RULE_KINDS, RULE_SCOPES, SALE_CHANNELS } from '../domain/price-rules.js';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../domain/photo.js';
 
 const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
@@ -96,6 +97,12 @@ export const pairingsSchema = z.strictObject({
 const optionPrice = z.int().min(0).max(100_000);
 const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
+const weekdays = z
+  .array(z.int().min(1).max(7))
+  .min(1)
+  .max(7)
+  .refine((days) => allDifferent(days, String));
+
 const modifierGroup = z
   .strictObject({
     id: productId.optional(),
@@ -128,11 +135,7 @@ export const bundleSchema = z
     description: description.default(null),
     price_cents: z.int().min(1).max(1_000_000),
     is_active: z.boolean().default(true),
-    days: z
-      .array(z.int().min(1).max(7))
-      .min(1)
-      .max(7)
-      .refine((days) => allDifferent(days, String)),
+    days: weekdays,
     starts_at: hour,
     ends_at: hour,
     courses: z
@@ -151,6 +154,26 @@ export const bundleSchema = z
       .refine((courses) => allDifferent(courses, (course) => course.name.toLowerCase())),
   })
   .refine((bundle) => bundle.starts_at < bundle.ends_at);
+
+export const priceRuleSchema = z
+  .strictObject({
+    name: dishName,
+    kind: z.enum(RULE_KINDS),
+    value: z.int().min(1).max(1_000_000),
+    scope: z.enum(RULE_SCOPES),
+    target_id: productId.nullable(),
+    days: weekdays,
+    starts_at: hour,
+    ends_at: hour.or(z.literal('24:00')),
+    channels: z
+      .array(z.enum(SALE_CHANNELS))
+      .min(1)
+      .refine((channels) => allDifferent(channels, String)),
+    is_active: z.boolean().default(true),
+  })
+  .refine((rule) => rule.starts_at < rule.ends_at)
+  .refine((rule) => rule.kind !== 'percent' || rule.value <= 100)
+  .refine((rule) => (rule.scope === 'all') === (rule.target_id === null));
 
 const allergenCodes = z
   .string()

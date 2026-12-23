@@ -9,6 +9,7 @@ import { createMediaService, type MediaService } from './media.service.js';
 import { createMenuService, type MenuService } from './menu.service.js';
 import { createModifiersService, type ModifiersService } from './modifiers.service.js';
 import type { PhotoResizer, PhotoStorage } from './ports.js';
+import { createPriceRulesService, type PriceRulesService } from './price-rules.service.js';
 import { createProductDetailsService, type ProductDetailsService } from './product-details.service.js';
 import { createProductService, type ProductService } from './product.service.js';
 import { createTranslationsService, type TranslationsService } from './translations.service.js';
@@ -26,6 +27,7 @@ export interface CatalogServices {
   productDetail: ProductDetailReader;
   modifiers: ModifiersService;
   bundles: BundlesService;
+  priceRules: PriceRulesService;
 }
 
 export interface CatalogServiceDeps {
@@ -50,5 +52,6 @@ export function createCatalogServices(deps: CatalogServiceDeps): CatalogServices
     productDetail: createProductDetailReader(deps),
     modifiers: createModifiersService(deps),
     bundles: createBundlesService(deps),
+    priceRules: createPriceRulesService(deps),
   };
 }

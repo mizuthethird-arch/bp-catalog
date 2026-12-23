@@ -55,7 +55,7 @@ describe('migrations', () => {
       (await db.pool.query<RowDataPacket[]>('SHOW TABLES'))[0].map((row) => String(Object.values(row)[0]));
     const catalog = ['categories', 'products', 'product_variants', 'allergens', 'product_allergens'];
     expect(await names()).toEqual(expect.arrayContaining(catalog));
-    await migrateDown(db.pool, 8, 'migrations');
+    await migrateDown(db.pool, 9, 'migrations');
     for (const table of catalog) expect(await names()).not.toContain(table);
     await runMigrations(db.pool, 'migrations');
   });
@@ -72,20 +72,29 @@ describe('migrations', () => {
     expect(indexes.length).toBe(2);
   });
 
-  it('creates the modifier and bundle tables, and one step down drops them', async () => {
+  it('creates the modifier and bundle tables, and two steps down drop them', async () => {
     const names = async () =>
       (await db.pool.query<RowDataPacket[]>('SHOW TABLES'))[0].map((row) => String(Object.values(row)[0]));
     const tables = ['modifier_groups', 'modifiers', 'product_modifier_groups', 'bundles', 'bundle_items'];
     expect(await names()).toEqual(expect.arrayContaining(tables));
-    await migrateDown(db.pool, 1, 'migrations');
+    await migrateDown(db.pool, 2, 'migrations');
     for (const table of tables) expect(await names()).not.toContain(table);
     await runMigrations(db.pool, 'migrations');
     expect(await names()).toEqual(expect.arrayContaining(tables));
   });
 
+  it('creates the price rules table, and one step down drops it', async () => {
+    const count = async () => (await db.pool.query<RowDataPacket[]>("SHOW TABLES LIKE 'price_rules'"))[0].length;
+    expect(await count()).toBe(1);
+    await migrateDown(db.pool, 1, 'migrations');
+    expect(await count()).toBe(0);
+    await runMigrations(db.pool, 'migrations');
+    expect(await count()).toBe(1);
+  });
+
   it('gives the same schema after up, down and up', async () => {
     const first = await schema();
-    await migrateDown(db.pool, 10, 'migrations');
+    await migrateDown(db.pool, 11, 'migrations');
     expect(await schema()).toEqual([]);
     await runMigrations(db.pool, 'migrations');
     expect(await schema()).toEqual(first);
@@ -93,7 +102,7 @@ describe('migrations', () => {
 
   it('moves the dish names to the translations table and back', async () => {
     await runMigrations(db.pool, 'migrations');
-    await migrateDown(db.pool, 4, 'migrations');
+    await migrateDown(db.pool, 5, 'migrations');
     await db.pool.query("INSERT INTO categories (id, venue_id, name, slug) VALUES ('c', 'v', 'C', 'c')");
     await db.pool.query("INSERT INTO products (id, venue_id, category_id, name) VALUES ('p', 'v', 'c', 'P')");
     await db.pool.query("INSERT INTO product_translations (product_id, locale, name) VALUES ('p', 'gl', 'Polbo')");
@@ -108,7 +117,7 @@ describe('migrations', () => {
     const [daily] = await db.pool.query<RowDataPacket[]>('SELECT kind, business_date, id FROM daily_features');
     expect(daily[0]).toMatchObject({ kind: 'temporada' });
     expect(String(daily[0]?.['id'])).toHaveLength(36);
-    await migrateDown(db.pool, 4, 'migrations');
+    await migrateDown(db.pool, 5, 'migrations');
     const [back] = await db.pool.query<RowDataPacket[]>('SELECT product_id, locale, name FROM product_translations');
     expect(back).toEqual([{ product_id: 'p', locale: 'gl', name: 'Polbo' }]);
     const [kept] = await db.pool.query<RowDataPacket[]>('SELECT kind FROM daily_features');

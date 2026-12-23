@@ -1,6 +1,7 @@
 import type { DbPool } from '@barpraza/service-kit';
 import { businessDateOf } from '../domain/business-day.js';
 import type { AllergenCode, DailyKind, Locale } from '../domain/catalog-values.js';
+import { offersOf, type PriceOffer } from '../domain/price-rules.js';
 import { largeKey, mediaUrl, thumbKey } from '../domain/photo.js';
 import { listDailyFeatures } from '../infrastructure/daily.repository.js';
 import {
@@ -20,6 +21,7 @@ import {
   listModifierGroups,
   type ModifierGroup,
 } from '../infrastructure/modifiers.repository.js';
+import { listPriceRules } from '../infrastructure/price-rules.repository.js';
 import { listTexts } from '../infrastructure/translations.repository.js';
 import { notFound, ok, type Outcome } from './outcome.js';
 
@@ -30,11 +32,13 @@ export interface MenuItem {
   badge: string | null;
   photo_url: string | null;
   photo_thumb_url: string | null;
-  variants: { id: string; name: string; price_cents: number; vat_rate_bp: number }[];
+  variants: { id: string; name: string; price_cents: number; vat_rate_bp: number; offers: PriceOffer[] }[];
   prices_cents: number[];
   is_available: boolean;
   sold_out_reason: string | null;
   allergens: { code: string; name: string; may_contain: boolean }[];
+  /** False while nobody has confirmed the allergens, so the list may be incomplete. */
+  allergens_confirmed: boolean;
   pairs_with: string[];
   modifier_groups: ModifierGroup[];
 }
@@ -42,7 +46,8 @@ export interface MenuItem {
 export type MenuBundle = Omit<Bundle, 'is_active' | 'courses'> & {
   courses: {
     name: string;
-    options: (Bundle['courses'][number]['options'][number] & Pick<MenuItem, 'is_available' | 'allergens'>)[];
+    options: (Bundle['courses'][number]['options'][number] &
+      Pick<MenuItem, 'is_available' | 'allergens' | 'allergens_confirmed'>)[];
   }[];
 };
 
@@ -80,7 +85,8 @@ function toMenuBundle({ is_active, courses, ...bundle }: Bundle, items: MenuItem
       if (dish === undefined) return [];
       const size = dish.variants.find((variant) => variant.id === option.variant_id)?.name;
       const name = dish.variants.length > 1 ? `${dish.name} · ${String(size)}` : dish.name;
-      return [{ ...option, name, is_available: dish.is_available, allergens: dish.allergens }];
+      const { is_available, allergens, allergens_confirmed } = dish;
+      return [{ ...option, name, is_available, allergens, allergens_confirmed }];
     }),
   }));
   return is_active && shown.every((course) => course.options.length > 0) ? { ...bundle, courses: shown } : null;
@@ -96,7 +102,7 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
   const { now } = deps;
 
   const read = async (venueId: string, locale: Locale, excludeAllergens: AllergenCode[] = []): Promise<Menu> => {
-    const [categories, dishes, variants, allergens, pairings, groups, links, bundles] = await Promise.all([
+    const [categories, dishes, variants, allergens, pairings, groups, links, bundles, rules] = await Promise.all([
       listMenuCategories(pool, venueId),
       listMenuDishes(pool, venueId),
       listMenuVariants(pool, venueId),
@@ -105,6 +111,7 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
       listModifierGroups(pool, venueId),
       listGroupLinks(pool, venueId),
       listVariantLabels(pool, venueId).then((labels) => listBundles(pool, venueId, labels)),
+      listPriceRules(pool, venueId),
     ]);
     const [categoryTexts, dishTexts, variantTexts] = await Promise.all([
       listTexts(
@@ -130,17 +137,18 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
     const allergensOf = (productId: string) => allergens.filter((row: MenuAllergenRow) => row.productId === productId);
     const shown = dishes.filter((dish) => !allergensOf(dish.id).some((row) => excluded.has(row.code)));
     const visible = new Set(shown.map((dish) => dish.id));
-    const variantsOf = (productId: string) =>
+    const variantsOf = (dish: MenuDishRow) =>
       variants
-        .filter((row) => row.productId === productId)
+        .filter((row) => row.productId === dish.id)
         .map((row) => ({
           id: row.id,
           name: variantTexts.get(row.id)?.name ?? row.name,
           price_cents: row.priceCents,
           vat_rate_bp: row.vatRateBp,
+          offers: offersOf(rules, { ...row, categoryId: dish.categoryId }),
         }));
     const itemOf = (dish: MenuDishRow): MenuItem => {
-      const own = variantsOf(dish.id);
+      const own = variantsOf(dish);
       return {
         id: dish.id,
         name: dishTexts.get(dish.id)?.name ?? dish.name,
@@ -153,6 +161,7 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
         is_available: dish.isAvailable,
         sold_out_reason: dish.soldOutReason,
         allergens: allergensOf(dish.id).map((row) => ({ code: row.code, name: row.name, may_contain: row.mayContain })),
+        allergens_confirmed: dish.allergensConfirmed,
         pairs_with: pairings
           .filter((row) => row.productId === dish.id && visible.has(row.pairedId))
           .map((row) => row.pairedId),

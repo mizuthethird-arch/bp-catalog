@@ -8,6 +8,7 @@ import { registerJobRoutes } from './http/jobs.js';
 import { registerMediaRoutes } from './http/media.js';
 import { registerMenuRoutes } from './http/menu.js';
 import { registerModifierRoutes } from './http/modifiers.js';
+import { registerPriceRuleRoutes } from './http/price-rules.js';
 import { registerProductWriteRoutes } from './http/product-writes.js';
 import { registerProductRoutes } from './http/products.js';
 
@@ -30,6 +31,7 @@ export function buildApp(deps: AppDeps): Express {
       registerCategoryRoutes(app, deps);
       registerProductWriteRoutes(app, deps);
       registerModifierRoutes(app, deps);
+      registerPriceRuleRoutes(app, deps);
       registerMenuRoutes(app, deps);
       registerMediaRoutes(app, deps);
       registerFeatureWriteRoutes(app, deps);
