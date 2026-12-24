@@ -28,7 +28,7 @@ A change of availability writes `menu.availability` and its `audit.entry` to the
 
 The public menu names the allergens in `es` or `gl`. Texts of categories, dishes (name and description), variants (name) and daily features (note) are stored per locale (`gl`, `en`, `pt`) in `translations`; the menu answers each field in the locale asked for and in Spanish where it has no translation.
 
-Hoy en la barra is kept per business date (Europe/Madrid, the day ends at 06:00): one plato del día, up to 6 de temporada and up to 6 de la casa. A dish photo is uploaded straight to the `bp-media` bucket with a signed URL valid for 10 minutes, then confirmed: the service checks the file (type, size, magic bytes), makes 1200 px and 400 px WebP copies without EXIF, and replaces the previous photo. Uploads never confirmed are deleted after 24 hours by the nightly job. Photos are public files at `/media/products/<dish>/<photo>/1200.webp` and `400.webp`.
+Hoy en la barra is kept per business date (Europe/Madrid, the day ends at 06:00): one plato del día, up to 6 de temporada and up to 6 de la casa. A dish photo is uploaded straight to the `bp-media` bucket with a signed path of the panel's own host, valid for 10 minutes, then confirmed: the service checks the file (type, size, magic bytes), makes 1200 px and 400 px WebP copies without EXIF, and replaces the previous photo. Uploads never confirmed are deleted after 24 hours by the nightly job. Photos are public files at `/media/products/<dish>/<photo>/1200.webp` and `400.webp`.
 
 ## Run the tests (Docker only)
 
