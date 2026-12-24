@@ -52,7 +52,7 @@ beforeAll(async () => {
       secretAccessKey: SECRET,
     }),
     async upload(url, bytes, type) {
-      return (await fetch(url, { method: 'PUT', headers: { 'content-type': type }, body: bytes })).status;
+      return (await fetch(endpoint + url, { method: 'PUT', headers: { 'content-type': type }, body: bytes })).status;
     },
   };
 }, 300000);
