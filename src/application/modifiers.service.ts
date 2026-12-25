@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { withTransaction, type DbPool } from '@barpraza/service-kit';
+import { ALLERGEN_CODES } from '../domain/catalog-values.js';
 import { lockProduct } from '../infrastructure/catalog-writes.repository.js';
 import {
   groupsOfDish,
@@ -8,6 +9,7 @@ import {
   lockModifierGroups,
   replaceDishGroups,
   saveModifierGroup,
+  type ModifierAllergen,
   type ModifierGroup,
 } from '../infrastructure/modifiers.repository.js';
 import type { Actor } from './catalog.service.js';
@@ -19,7 +21,8 @@ export interface GroupInput {
   name: string;
   min_choices: number;
   max_choices: number;
-  modifiers: { name: string; price_delta_cents: number }[];
+  /** Without allergens, an option that keeps its name keeps the ones it has. */
+  modifiers: { name: string; price_delta_cents: number; allergens?: ModifierAllergen[] | null | undefined }[];
 }
 
 export type AdminModifierGroup = ModifierGroup & { products: { id: string; name: string }[] };
@@ -36,16 +39,28 @@ export interface ModifiersService {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const inOrder = (allergens: ModifierAllergen[]) =>
+  ALLERGEN_CODES.flatMap((code) => allergens.filter((allergen) => allergen.code === code));
+
 /** The group to store: a modifier that keeps its name keeps its id. */
 function toGroup(input: GroupInput, current?: ModifierGroup): ModifierGroup {
-  const idOf = (name: string) =>
-    current?.modifiers.find((modifier) => modifier.name.toLowerCase() === name.toLowerCase())?.id ?? randomUUID();
+  const currentOf = (name: string) =>
+    current?.modifiers.find((modifier) => modifier.name.toLowerCase() === name.toLowerCase());
   return {
     id: current?.id ?? randomUUID(),
     name: input.name,
     min_choices: input.min_choices,
     max_choices: input.max_choices,
-    modifiers: input.modifiers.map(({ name, price_delta_cents }) => ({ id: idOf(name), name, price_delta_cents })),
+    modifiers: input.modifiers.map(({ name, price_delta_cents, allergens }) => {
+      const before = currentOf(name);
+      const chosen = allergens === undefined ? (before?.allergens ?? null) : allergens;
+      return {
+        id: before?.id ?? randomUUID(),
+        name,
+        price_delta_cents,
+        allergens: chosen === null ? null : inOrder(chosen),
+      };
+    }),
   };
 }
 

@@ -17,6 +17,7 @@ afterAll(async () => {
 
 type Option = { name: string; is_available: boolean; allergens: { code: string; name: string }[] };
 type MenuBundle = { id: string; courses: { name: string; options: Option[] }[] };
+type Group = { modifiers: object[] };
 type MenuDish = { id: string; modifier_groups: unknown[] };
 
 const read = (path: string) => send(h, 'get', `/api/v1${path}`, { anonymous: true });
@@ -31,8 +32,15 @@ async function menu(query = '') {
 async function saveGroups(dishId: string, groups: unknown[]) {
   const res = await send(h, 'put', `/api/v1/products/${dishId}/modifiers`, { body: { groups } });
   expect(res.status).toBe(200);
-  return res.body.groups as unknown[];
+  return res.body.groups as Group[];
 }
+
+/** The saved groups as a guest reads them while nobody has given the allergens of their options. */
+const asMenu = (groups: Group[]) =>
+  groups.map((group) => ({
+    ...group,
+    modifiers: group.modifiers.map((modifier) => ({ ...modifier, allergens: [], allergens_confirmed: false })),
+  }));
 
 async function saveBundle(change: object = {}): Promise<string> {
   const res = await send(h, 'post', '/api/v1/bundles', { body: { ...(await menuDelDia(h)), ...change } });
@@ -50,7 +58,7 @@ describe('modifier groups on the public carta', () => {
     const pulpo = await idOf(h, 'Pulpo á feira');
     const groups = await saveGroups(pulpo, [PUNTO, EXTRAS]);
     const dishes = (await menu()).categories.flatMap((category) => category.items);
-    expect(dishes.find((dish) => dish.id === pulpo)?.modifier_groups).toEqual(groups);
+    expect(dishes.find((dish) => dish.id === pulpo)?.modifier_groups).toEqual(asMenu(groups));
     for (const dish of dishes.filter((item) => item.id !== pulpo)) expect(dish.modifier_groups).toEqual([]);
   });
 
@@ -59,7 +67,7 @@ describe('modifier groups on the public carta', () => {
     const groups = await saveGroups(pulpo, [EXTRAS]);
     const res = await read(`/products/${pulpo}`);
     expectMatchesOpenApi(res, 'catalog', 'getProductsById');
-    expect(res.body.modifier_groups).toEqual(groups);
+    expect(res.body.modifier_groups).toEqual(asMenu(groups));
     const tortilla = await read(`/products/${await idOf(h, 'Tortilla de patatas')}`);
     expect(tortilla.body.modifier_groups).toEqual([]);
   });
@@ -70,7 +78,7 @@ describe('modifier groups on the public carta', () => {
     await send(h, 'put', '/api/v1/daily-features', { body: { items: [{ kind: 'plato_del_dia', product_id: pulpo }] } });
     const res = await read('/menu/today');
     expectMatchesOpenApi(res, 'catalog', 'getMenuToday');
-    expect(res.body.plato_del_dia.dish.modifier_groups).toEqual(groups);
+    expect(res.body.plato_del_dia.dish.modifier_groups).toEqual(asMenu(groups));
   });
 });
 

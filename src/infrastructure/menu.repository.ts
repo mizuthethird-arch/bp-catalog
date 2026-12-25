@@ -30,8 +30,7 @@ export interface MenuDishRow {
 export interface MenuAllergenRow {
   productId: string;
   code: AllergenCode;
-  name: string;
-  mayContain: boolean;
+  may_contain: boolean;
 }
 
 export interface PairingRow {
@@ -76,26 +75,28 @@ export async function listMenuDishes(
   }));
 }
 
-/** The allergens of every dish of the venue, named in the locale asked for. */
-export async function listMenuAllergens(db: Db, venueId: string, locale: Locale): Promise<MenuAllergenRow[]> {
+/** The allergens of every dish of the venue. */
+export async function listMenuAllergens(db: Db, venueId: string): Promise<MenuAllergenRow[]> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT a.product_id, a.allergen_code, a.may_contain, al.name_es, al.name_gl
+    `SELECT a.product_id, a.allergen_code, a.may_contain
        FROM product_allergens a
        JOIN products p ON p.id = a.product_id
-       JOIN allergens al ON al.code = a.allergen_code
       WHERE p.venue_id = ?
       ORDER BY a.allergen_code`,
     [venueId],
   );
-  return rows.map((row) => {
-    const code = String(row['allergen_code']) as AllergenCode;
-    return {
-      productId: String(row['product_id']),
-      code,
-      name: locale === 'en' || locale === 'pt' ? ALLERGEN_NAMES[locale][code] : String(row[`name_${locale}`]),
-      mayContain: row['may_contain'] === 1,
-    };
-  });
+  return rows.map((row) => ({
+    productId: String(row['product_id']),
+    code: String(row['allergen_code']) as AllergenCode,
+    may_contain: row['may_contain'] === 1,
+  }));
+}
+
+/** The name of each allergen in a locale, by its code. */
+export async function readAllergenNames(db: Db, locale: Locale): Promise<Record<AllergenCode, string>> {
+  if (locale === 'en' || locale === 'pt') return ALLERGEN_NAMES[locale];
+  const names = await listAllergenNames(db);
+  return Object.fromEntries(names.map((row) => [row.code, row[`name_${locale}`]])) as Record<AllergenCode, string>;
 }
 
 export interface MenuVariantRow {

@@ -1,10 +1,18 @@
 import type { RowDataPacket } from 'mysql2/promise';
+import type { AllergenCode } from '../domain/catalog-values.js';
 import type { Db } from './catalog.repository.js';
+
+export interface ModifierAllergen {
+  code: AllergenCode;
+  may_contain: boolean;
+}
 
 export interface Modifier {
   id: string;
   name: string;
   price_delta_cents: number;
+  /** Null while nobody has said them. */
+  allergens: ModifierAllergen[] | null;
 }
 
 export interface ModifierGroup {
@@ -25,7 +33,8 @@ export interface GroupLink {
 /** The groups of the venue with their modifiers in order, by group id. */
 export async function listModifierGroups(db: Db, venueId: string): Promise<Map<string, ModifierGroup>> {
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT g.id AS group_id, g.name AS group_name, g.min_choices, g.max_choices, m.id, m.name, m.price_delta_cents
+    `SELECT g.id AS group_id, g.name AS group_name, g.min_choices, g.max_choices, m.id, m.name, m.price_delta_cents,
+            m.allergens
        FROM modifier_groups g JOIN modifiers m ON m.group_id = g.id
       WHERE g.venue_id = ? ORDER BY g.name, g.id, m.sort`,
     [venueId],
@@ -44,6 +53,7 @@ export async function listModifierGroups(db: Db, venueId: string): Promise<Map<s
       id: String(row['id']),
       name: String(row['name']),
       price_delta_cents: Number(row['price_delta_cents']),
+      allergens: row['allergens'] as ModifierAllergen[] | null,
     });
     groups.set(id, group);
   }
@@ -89,9 +99,19 @@ export async function saveModifierGroup(db: Db, venueId: string, group: Modifier
     group.modifiers.map((modifier) => modifier.id),
   ]);
   await db.query(
-    `INSERT INTO modifiers (id, group_id, name, price_delta_cents, sort) VALUES ? AS new
-     ON DUPLICATE KEY UPDATE name = new.name, price_delta_cents = new.price_delta_cents, sort = new.sort`,
-    [group.modifiers.map(({ id, name, price_delta_cents }, sort) => [id, group.id, name, price_delta_cents, sort])],
+    `INSERT INTO modifiers (id, group_id, name, price_delta_cents, allergens, sort) VALUES ? AS new
+     ON DUPLICATE KEY UPDATE name = new.name, price_delta_cents = new.price_delta_cents,
+       allergens = new.allergens, sort = new.sort`,
+    [
+      group.modifiers.map(({ id, name, price_delta_cents, allergens }, sort) => [
+        id,
+        group.id,
+        name,
+        price_delta_cents,
+        allergens === null ? null : JSON.stringify(allergens),
+        sort,
+      ]),
+    ],
   );
 }
 
