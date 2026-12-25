@@ -55,9 +55,13 @@ describe('POST /api/v1/bundles', () => {
     expectMatchesOpenApi(res, 'catalog', 'postBundles');
     const [pulpo, padron] = menu.courses[0]?.options ?? [];
     const [flan] = menu.courses[1]?.options ?? [];
+    const noTexts = { name: null, description: null, courses: [null, null] };
     expect(res.body).toEqual({
       ...menu,
       id: expect.any(String),
+      starts_on: null,
+      ends_on: null,
+      translations: { gl: noTexts, en: noTexts, pt: noTexts },
       courses: [
         {
           name: 'Primero',

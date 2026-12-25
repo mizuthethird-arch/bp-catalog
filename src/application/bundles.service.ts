@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { withTransaction, type DbPool } from '@barpraza/service-kit';
 import {
+  fullTranslations,
+  type GivenTranslations,
   listBundles,
   listVariantLabels,
   lockBundle,
@@ -12,7 +14,8 @@ import type { Actor } from './catalog.service.js';
 import { recordChange } from './journal.js';
 import { invalid, notFound, ok, type Outcome } from './outcome.js';
 
-export type BundleInput = Omit<Bundle, 'id' | 'courses'> & {
+export type BundleInput = Omit<Bundle, 'id' | 'courses' | 'translations'> & {
+  translations: GivenTranslations;
   courses: { name: string; options: { variant_id: string; price_delta_cents: number }[] }[];
 };
 
@@ -38,6 +41,9 @@ function toBundle(id: string, input: BundleInput, labels: Map<string, VariantLab
     days: [...input.days].sort((a, b) => a - b),
     starts_at: input.starts_at,
     ends_at: input.ends_at,
+    starts_on: input.starts_on,
+    ends_on: input.ends_on,
+    translations: fullTranslations(input.translations, input.courses.length),
     courses: input.courses.map((course) => ({
       name: course.name,
       options: course.options.map((option) => ({

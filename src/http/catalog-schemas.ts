@@ -135,6 +135,14 @@ export const modifierGroupsSchema = z.strictObject({
     ),
 });
 
+const bundleTexts = z
+  .strictObject({
+    name: z.string().trim().max(80).nullable(),
+    description,
+    courses: z.array(z.string().trim().max(40).nullable()).max(8),
+  })
+  .partial();
+
 export const bundleSchema = z
   .strictObject({
     name: dishName,
@@ -144,6 +152,9 @@ export const bundleSchema = z
     days: weekdays,
     starts_at: hour,
     ends_at: hour,
+    starts_on: businessDate.nullable().default(null),
+    ends_on: businessDate.nullable().default(null),
+    translations: z.strictObject({ gl: bundleTexts, en: bundleTexts, pt: bundleTexts }).partial().default({}),
     courses: z
       .array(
         z.strictObject({
@@ -159,7 +170,11 @@ export const bundleSchema = z
       .max(8)
       .refine((courses) => allDifferent(courses, (course) => course.name.toLowerCase())),
   })
-  .refine((bundle) => bundle.starts_at < bundle.ends_at);
+  .refine((bundle) => bundle.starts_at < bundle.ends_at)
+  .refine(({ starts_on, ends_on }) => starts_on === null || ends_on === null || starts_on <= ends_on)
+  .refine(({ courses, translations }) =>
+    Object.values(translations).every((texts) => (texts?.courses ?? []).length <= courses.length),
+  );
 
 export const priceRuleSchema = z
   .strictObject({
