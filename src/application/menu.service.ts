@@ -56,7 +56,7 @@ export interface MenuItem {
   modifier_groups: MenuModifierGroup[];
 }
 
-export type MenuBundle = Omit<Bundle, 'is_active' | 'courses'> & {
+export type MenuBundle = Omit<Bundle, 'is_active' | 'courses' | 'translations'> & {
   courses: {
     name: string;
     options: (Bundle['courses'][number]['options'][number] &
@@ -89,10 +89,20 @@ export interface MenuService {
   allergens(): Promise<{ allergens: { code: AllergenCode; name_es: string; name_gl: string }[] }>;
 }
 
-/** An active bundle with the options whose dish is on the carta being read, or null when a course has none left. */
-function toMenuBundle({ is_active, courses, ...bundle }: Bundle, items: MenuItem[]): MenuBundle | null {
-  const shown = courses.map((course) => ({
-    name: course.name,
+/**
+ * An active bundle that is not over, with the options whose dish is on the carta being read, or null when a course has
+ * none left. Its texts are in the locale asked for, and Spanish where a translation is missing.
+ */
+function toMenuBundle(
+  { is_active, courses, translations, ...bundle }: Bundle,
+  items: MenuItem[],
+  locale: Locale,
+  today: string,
+): MenuBundle | null {
+  if (!is_active || (bundle.ends_on !== null && bundle.ends_on < today)) return null;
+  const texts = locale === 'es' ? null : translations[locale];
+  const shown = courses.map((course, index) => ({
+    name: texts?.courses[index] ?? course.name,
     options: course.options.flatMap((option) => {
       const dish = items.find((item) => item.variants.some((variant) => variant.id === option.variant_id));
       if (dish === undefined) return [];
@@ -102,7 +112,13 @@ function toMenuBundle({ is_active, courses, ...bundle }: Bundle, items: MenuItem
       return [{ ...option, name, is_available, allergens, allergens_confirmed }];
     }),
   }));
-  return is_active && shown.every((course) => course.options.length > 0) ? { ...bundle, courses: shown } : null;
+  if (shown.some((course) => course.options.length === 0)) return null;
+  return {
+    ...bundle,
+    name: texts?.name ?? bundle.name,
+    description: texts?.description ?? bundle.description,
+    courses: shown,
+  };
 }
 
 /**
@@ -220,6 +236,8 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
           toMenuBundle(
             bundle,
             items.map((row) => row.item),
+            locale,
+            businessDateOf(now()),
           ),
         )
         .filter((bundle) => bundle !== null),

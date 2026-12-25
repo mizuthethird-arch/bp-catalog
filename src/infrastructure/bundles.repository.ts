@@ -1,4 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
+import { TRANSLATED_LOCALES, type TranslatedLocale } from '../domain/catalog-values.js';
 import type { Db } from './catalog.repository.js';
 
 export interface BundleOption {
@@ -7,6 +8,15 @@ export interface BundleOption {
   name: string;
   price_delta_cents: number;
 }
+
+/** The texts of a bundle in one language. The courses go in the order of the bundle and null shows in Spanish. */
+export interface BundleTexts {
+  name: string | null;
+  description: string | null;
+  courses: (string | null)[];
+}
+
+export type BundleTranslations = Record<TranslatedLocale, BundleTexts>;
 
 export interface Bundle {
   id: string;
@@ -17,7 +27,28 @@ export interface Bundle {
   days: number[];
   starts_at: string;
   ends_at: string;
+  /** The first and the last day on sale, YYYY-MM-DD and both included. */
+  starts_on: string | null;
+  ends_on: string | null;
+  translations: BundleTranslations;
   courses: { name: string; options: BundleOption[] }[];
+}
+
+const filled = (text?: string | null): string | null => text?.trim() || null;
+
+/** The translations as a request or the database gives them: any language and any text may be missing. */
+export type GivenTranslations = {
+  [locale in TranslatedLocale]?: { [text in keyof BundleTexts]?: BundleTexts[text] | undefined } | undefined;
+};
+
+/** Every language with every text, null where there is none. */
+export function fullTranslations(given: GivenTranslations, courseCount: number): BundleTranslations {
+  const textsOf = (locale: TranslatedLocale): BundleTexts => ({
+    name: filled(given[locale]?.name),
+    description: filled(given[locale]?.description),
+    courses: Array.from({ length: courseCount }, (_, course) => filled(given[locale]?.courses?.[course])),
+  });
+  return Object.fromEntries(TRANSLATED_LOCALES.map((locale) => [locale, textsOf(locale)])) as BundleTranslations;
 }
 
 export interface VariantLabel {
@@ -48,7 +79,8 @@ export async function listVariantLabels(db: Db, venueId: string): Promise<Map<st
 /** The bundles of the venue, oldest first. A course stays in the list when it has no option left. */
 export async function listBundles(db: Db, venueId: string, labels: Map<string, VariantLabel>): Promise<Bundle[]> {
   const [bundles] = await db.query<RowDataPacket[]>(
-    `SELECT id, name, description, price_cents, is_active, days, starts_at, ends_at, course_names
+    `SELECT id, name, description, price_cents, is_active, days, starts_at, ends_at, course_names, translations,
+            DATE_FORMAT(starts_on, '%Y-%m-%d') AS starts_on, DATE_FORMAT(ends_on, '%Y-%m-%d') AS ends_on
        FROM bundles WHERE venue_id = ? ORDER BY created_at, id`,
     [venueId],
   );
@@ -75,6 +107,9 @@ export async function listBundles(db: Db, venueId: string, labels: Map<string, V
     days: row['days'] as number[],
     starts_at: String(row['starts_at']),
     ends_at: String(row['ends_at']),
+    starts_on: row['starts_on'] as string | null,
+    ends_on: row['ends_on'] as string | null,
+    translations: fullTranslations(row['translations'] ?? {}, (row['course_names'] as string[]).length),
     courses: (row['course_names'] as string[]).map((name, course) => ({ name, options: optionsOf(row['id'], course) })),
   }));
 }
@@ -91,10 +126,12 @@ export async function lockBundle(db: Db, venueId: string, id: string): Promise<b
 /** Creates or replaces a bundle with all its options. */
 export async function saveBundle(db: Db, venueId: string, bundle: Bundle): Promise<void> {
   await db.query(
-    `INSERT INTO bundles (id, venue_id, name, description, price_cents, is_active, days, starts_at, ends_at, course_names)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
+    `INSERT INTO bundles (id, venue_id, name, description, price_cents, is_active, days, starts_at, ends_at,
+                          starts_on, ends_on, translations, course_names)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
      ON DUPLICATE KEY UPDATE name = new.name, description = new.description, price_cents = new.price_cents,
        is_active = new.is_active, days = new.days, starts_at = new.starts_at, ends_at = new.ends_at,
+       starts_on = new.starts_on, ends_on = new.ends_on, translations = new.translations,
        course_names = new.course_names`,
     [
       bundle.id,
@@ -106,6 +143,9 @@ export async function saveBundle(db: Db, venueId: string, bundle: Bundle): Promi
       JSON.stringify(bundle.days),
       bundle.starts_at,
       bundle.ends_at,
+      bundle.starts_on,
+      bundle.ends_on,
+      JSON.stringify(bundle.translations),
       JSON.stringify(bundle.courses.map((course) => course.name)),
     ],
   );

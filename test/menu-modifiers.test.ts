@@ -98,6 +98,8 @@ describe('bundles on the public carta', () => {
         days: [1, 2, 3, 4, 5],
         starts_at: '13:00',
         ends_at: '16:00',
+        starts_on: null,
+        ends_on: null,
         courses: [
           {
             name: 'Primero',
