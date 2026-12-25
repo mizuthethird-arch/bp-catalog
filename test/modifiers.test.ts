@@ -61,7 +61,7 @@ describe('PUT /api/v1/products/{id}/modifiers', () => {
     const withId = (group: typeof PUNTO) => ({
       ...group,
       id: expect.any(String),
-      modifiers: group.modifiers.map((modifier) => ({ ...modifier, id: expect.any(String) })),
+      modifiers: group.modifiers.map((modifier) => ({ ...modifier, id: expect.any(String), allergens: null })),
     });
     expect(res.body).toEqual({ id: pulpo, groups: [withId(PUNTO), withId(EXTRAS)] });
   });
@@ -93,8 +93,8 @@ describe('PUT /api/v1/products/{id}/modifiers', () => {
     });
     expect(after.id).toBe(before.id);
     expect(after.modifiers).toEqual([
-      { id: expect.any(String), name: 'Aguacate', price_delta_cents: 200 },
-      { id: before.modifiers[0]?.id, name: 'Queso', price_delta_cents: 120 },
+      { id: expect.any(String), name: 'Aguacate', price_delta_cents: 200, allergens: null },
+      { id: before.modifiers[0]?.id, name: 'Queso', price_delta_cents: 120, allergens: null },
     ]);
     expect(await count('modifiers')).toBe(2);
   });

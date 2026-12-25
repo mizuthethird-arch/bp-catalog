@@ -11,7 +11,7 @@ import {
   listMenuDishes,
   listMenuPairings,
   listMenuVariants,
-  type MenuAllergenRow,
+  readAllergenNames,
   type MenuDishRow,
 } from '../infrastructure/menu.repository.js';
 import { listBundles, listVariantLabels, type Bundle } from '../infrastructure/bundles.repository.js';
@@ -19,11 +19,24 @@ import {
   groupsOfDish,
   listGroupLinks,
   listModifierGroups,
+  type Modifier,
+  type ModifierAllergen,
   type ModifierGroup,
 } from '../infrastructure/modifiers.repository.js';
 import { listPriceRules } from '../infrastructure/price-rules.repository.js';
 import { listTexts } from '../infrastructure/translations.repository.js';
 import { notFound, ok, type Outcome } from './outcome.js';
+
+interface MenuAllergen {
+  code: string;
+  name: string;
+  may_contain: boolean;
+}
+
+interface MenuModifierGroup extends Omit<ModifierGroup, 'modifiers'> {
+  /** An option has allergens_confirmed false while nobody has said its allergens. */
+  modifiers: (Omit<Modifier, 'allergens'> & { allergens: MenuAllergen[]; allergens_confirmed: boolean })[];
+}
 
 export interface MenuItem {
   id: string;
@@ -36,11 +49,11 @@ export interface MenuItem {
   prices_cents: number[];
   is_available: boolean;
   sold_out_reason: string | null;
-  allergens: { code: string; name: string; may_contain: boolean }[];
+  allergens: MenuAllergen[];
   /** False while nobody has confirmed the allergens, so the list may be incomplete. */
   allergens_confirmed: boolean;
   pairs_with: string[];
-  modifier_groups: ModifierGroup[];
+  modifier_groups: MenuModifierGroup[];
 }
 
 export type MenuBundle = Omit<Bundle, 'is_active' | 'courses'> & {
@@ -94,7 +107,8 @@ function toMenuBundle({ is_active, courses, ...bundle }: Bundle, items: MenuItem
 
 /**
  * Builds the public carta: active categories, the dishes a guest can see, their allergens and pairings.
- * A dish that contains or may contain an excluded allergen is left out, and so is its place in the pairings.
+ * A dish or an option that contains or may contain an excluded allergen is left out. So is a dish whose group keeps
+ * fewer options than it asks for, and the place of the dish in the pairings.
  * Every text is in the locale asked for, field by field, and Spanish where a translation is missing.
  */
 export function createMenuService(deps: { pool: DbPool; now: () => Date }): MenuService {
@@ -102,17 +116,20 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
   const { now } = deps;
 
   const read = async (venueId: string, locale: Locale, excludeAllergens: AllergenCode[] = []): Promise<Menu> => {
-    const [categories, dishes, variants, allergens, pairings, groups, links, bundles, rules] = await Promise.all([
-      listMenuCategories(pool, venueId),
-      listMenuDishes(pool, venueId),
-      listMenuVariants(pool, venueId),
-      listMenuAllergens(pool, venueId, locale),
-      listMenuPairings(pool, venueId),
-      listModifierGroups(pool, venueId),
-      listGroupLinks(pool, venueId),
-      listVariantLabels(pool, venueId).then((labels) => listBundles(pool, venueId, labels)),
-      listPriceRules(pool, venueId),
-    ]);
+    const [categories, dishes, variants, allergens, pairings, groups, links, bundles, rules, names] = await Promise.all(
+      [
+        listMenuCategories(pool, venueId),
+        listMenuDishes(pool, venueId),
+        listMenuVariants(pool, venueId),
+        listMenuAllergens(pool, venueId),
+        listMenuPairings(pool, venueId),
+        listModifierGroups(pool, venueId),
+        listGroupLinks(pool, venueId),
+        listVariantLabels(pool, venueId).then((labels) => listBundles(pool, venueId, labels)),
+        listPriceRules(pool, venueId),
+        readAllergenNames(pool, locale),
+      ],
+    );
     const [categoryTexts, dishTexts, variantTexts] = await Promise.all([
       listTexts(
         pool,
@@ -134,8 +151,20 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
       ),
     ]);
     const excluded = new Set<string>(excludeAllergens);
-    const allergensOf = (productId: string) => allergens.filter((row: MenuAllergenRow) => row.productId === productId);
-    const shown = dishes.filter((dish) => !allergensOf(dish.id).some((row) => excluded.has(row.code)));
+    const isExcluded = (list: ModifierAllergen[]) => list.some((allergen) => excluded.has(allergen.code));
+    const named = (list: ModifierAllergen[]): MenuAllergen[] =>
+      list.map(({ code, may_contain }) => ({ code, name: names[code], may_contain }));
+    const allergensOf = (productId: string) => allergens.filter((row) => row.productId === productId);
+    const choicesOf = (productId: string) =>
+      groupsOfDish(groups, links, productId).map((group) => ({
+        ...group,
+        modifiers: group.modifiers.filter((option) => !isExcluded(option.allergens ?? [])),
+      }));
+    const shown = dishes.filter(
+      (dish) =>
+        !isExcluded(allergensOf(dish.id)) &&
+        choicesOf(dish.id).every((group) => group.modifiers.length >= group.min_choices),
+    );
     const visible = new Set(shown.map((dish) => dish.id));
     const variantsOf = (dish: MenuDishRow) =>
       variants
@@ -160,12 +189,21 @@ export function createMenuService(deps: { pool: DbPool; now: () => Date }): Menu
         prices_cents: own.map((variant) => variant.price_cents),
         is_available: dish.isAvailable,
         sold_out_reason: dish.soldOutReason,
-        allergens: allergensOf(dish.id).map((row) => ({ code: row.code, name: row.name, may_contain: row.mayContain })),
+        allergens: named(allergensOf(dish.id)),
         allergens_confirmed: dish.allergensConfirmed,
         pairs_with: pairings
           .filter((row) => row.productId === dish.id && visible.has(row.pairedId))
           .map((row) => row.pairedId),
-        modifier_groups: groupsOfDish(groups, links, dish.id),
+        modifier_groups: choicesOf(dish.id)
+          .filter((group) => group.modifiers.length > 0)
+          .map((group) => ({
+            ...group,
+            modifiers: group.modifiers.map((option) => ({
+              ...option,
+              allergens: named(option.allergens ?? []),
+              allergens_confirmed: option.allergens !== null,
+            })),
+          })),
       };
     };
 

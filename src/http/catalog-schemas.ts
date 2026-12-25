@@ -75,17 +75,17 @@ export const variantsSchema = z.strictObject({
     .refine((items) => allDifferent(items, (item) => item.name)),
 });
 
-export const allergensSchema = z.strictObject({
-  allergens: z
-    .array(
-      z.strictObject({
-        code: z.enum(ALLERGEN_CODES),
-        may_contain: z.boolean().default(false),
-      }),
-    )
-    .max(ALLERGEN_CODES.length)
-    .refine((items) => allDifferent(items, (item) => item.code)),
-});
+const allergenList = z
+  .array(
+    z.strictObject({
+      code: z.enum(ALLERGEN_CODES),
+      may_contain: z.boolean().default(false),
+    }),
+  )
+  .max(ALLERGEN_CODES.length)
+  .refine((items) => allDifferent(items, (item) => item.code));
+
+export const allergensSchema = z.strictObject({ allergens: allergenList });
 
 export const pairingsSchema = z.strictObject({
   product_ids: z
@@ -110,7 +110,13 @@ const modifierGroup = z
     min_choices: z.int().min(0).max(10),
     max_choices: z.int().min(1).max(10),
     modifiers: z
-      .array(z.strictObject({ name: categoryName, price_delta_cents: optionPrice }))
+      .array(
+        z.strictObject({
+          name: categoryName,
+          price_delta_cents: optionPrice,
+          allergens: allergenList.nullable().optional(),
+        }),
+      )
       .min(1)
       .max(20)
       .refine((items) => allDifferent(items, (item) => item.name.toLowerCase())),
